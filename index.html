@@ -22,7 +22,7 @@ addEventListener("DOMContentLoaded",()=>{const ios=/iphone|ipad|ipod/i.test(navi
 if("serviceWorker" in navigator&&/^https?:$/.test(location.protocol))addEventListener("load",()=>navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}));
 /* actualización automática: la app instalada (Mac/iPhone/Android) compara su versión con la publicada.
    Al abrirla, si hay una nueva, se recarga sola una vez (los datos quedan guardados); si llega mientras está abierta, avisa. */
-window.APP_VER="202611290017";
+window.APP_VER="202611290036";
 (function(){if(!/^https?:$/.test(location.protocol))return;
   const ver=()=>fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>j&&j.v).catch(()=>null);
   const recargar=()=>{const f=()=>location.reload();if(navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(g=>g&&g.update()).then(f,f);else f();};
@@ -5493,10 +5493,10 @@ var resolver=MUR.resolver, globalBishop=MUR.globalBishop;
 var DEF={tipo:'voladizo',H:4,Df:1,kB:0.7,k:0.125,al:20,
   gR:15,phR:24,cR:0,q:0,
   gF:14,cF:15,phF:25,su:50,Es:15,Hc:4,Cc:0.25,Cs:0.02,e0:1.1,sc:150,
-  gc:24,fdes:0.7,amax:0.25,fk:0.8,delta:0,lim:15,modo:'cf',suelo:'M',sueloR:'G',pa:0,hd:0,incl:true,redond:true,qPeso:false,pasivo:false,circ:true,vista:'est'};
+  gc:24,fdes:0.7,amax:0.25,fk:0.8,delta:0,lim:15,modo:'su',suelo:'M',sueloR:'G',pa:0,hd:0,incl:true,redond:true,qPeso:false,pasivo:false,circ:true,vista:'est'};
 var S=JSON.parse(JSON.stringify(DEF));
-try{var gM=localStorage.getItem('mur.v1'); if(gM){ var o=JSON.parse(gM); for(var kq in DEF) if(o[kq]!==undefined) S[kq]=o[kq]; }}catch(e){}
-function guardar(){ try{localStorage.setItem('mur.v1',JSON.stringify(S));}catch(e){} }
+try{var gM=localStorage.getItem('mur.v2'); if(gM){ var o=JSON.parse(gM); for(var kq in DEF) if(o[kq]!==undefined) S[kq]=o[kq]; }}catch(e){}
+function guardar(){ try{localStorage.setItem('mur.v2',JSON.stringify(S));}catch(e){} }
 var $=function(id){return ROOT.querySelector('#'+id);};
 function fmt(v,d){ if(v===null||v===undefined||isNaN(v)) return '—'; if(!isFinite(v)) return '∞'; d=(d===undefined)?2:d; return v.toFixed(d).replace('.',','); }
 function num(s){ var v=parseFloat(String(s).replace(',','.')); return isNaN(v)?null:v; }
@@ -5705,7 +5705,7 @@ function render(){
   $('chks').innerHTML=h;
   renderRedis(k);
   ROOT.querySelectorAll('#chks details.stp').forEach(function(x){ if(OPEN[x.dataset.k]) x.open=true; });
-  var pend=['q_u, servicio y estabilidad global usan el método estándar (Vesić, 2:1 con consolidación 1D, Bishop). El criterio del profe para esos tres no está en el tablero.'];
+  var pend=['Servicio y estabilidad global usan el método estándar (2:1 con consolidación 1D y Bishop): el tablero no los trae.'];
   if(R.sis.invalido) pend.push('Sísmico: '+R.sis.motivo+'. Con K_ST = '+fmt(S.fk*S.amax,2)+' y φ′ = '+fmt(S.phR,0)+'°, baja el talud α.');
   $('sum-note').textContent=pend.join(' ');
   $('draw').innerHTML=dibujo();
@@ -5764,11 +5764,12 @@ function explicar(PR){
   // 1 diagnóstico
   h+='<h5>1. Diagnóstico de la sección actual</h5><ul class="xl">';
   h+='<li><b>Volteo:</b> FS = '+fs(b.FSv,3)+' (mín. 3,0). M_est = '+fmt(b.Mest,1)+' contra M_des = '+fmt(b.Mdes,1)+' kN·m/m'+(b.FSv<3?'; faltan '+fmt(3*b.Mdes-b.Mest,1)+' kN·m/m de momento estabilizante (o bajar el empuje).':'.')+'</li>';
-  h+='<li><b>Deslizamiento:</b> FS = '+fs(b.FSd,1.6)+' (mín. 1,6). Resistencia '+fmt(b.Fest,1)+' contra E_h = '+fmt(b.Eah,1)+' kN/m'+(b.FSd<1.6?'; faltan '+fmt(1.6*b.Eah-b.Fest,1)+' kN/m. Es el chequeo más lejos de cumplir.':'.')+'</li>';
-  h+='<li><b>Capacidad de carga:</b> FS = '+fs(b.qu.FS,3)+'. <b>Excentricidad:</b> e = '+fmt(b.e,3)+' m frente a B/6 = '+fmt(bg.B/6,3)+' m.</li>';
+  h+='<li><b>Deslizamiento:</b> FS = '+fs(b.FSd,1.6)+' (mín. 1,6). Resistencia '+fmt(b.Fest,1)+' contra E_h = '+fmt(b.Eah,1)+' kN/m'+(b.FSd<1.6?'; faltan '+fmt(1.6*b.Eah-b.Fest,1)+' kN/m.':'.')+'</li>';
+  h+='<li><b>Capacidad de carga:</b> FS = '+fs(b.qu.FS,3)+(b.qu.FS<3?' (mín. 3,0): P_u = '+fmt(b.qu.Qu,1)+' contra 3·ΣV = '+fmt(3*b.SV,1)+' kN/m':'')+'. <b>Excentricidad:</b> e = '+fmt(b.e,3)+' m frente a B/6 = '+fmt(bg.B/6,3)+' m.</li>';
+  var wr=[['volteo',b.FSv/3],['deslizamiento',b.FSd/1.6],['capacidad de carga',b.qu.FS/3]].sort(function(x,y){return x[1]-y[1];}); if(wr[0][1]<1) h+='<li><b>El más lejos de cumplir:</b> '+wr[0][0]+' (FS/mínimo = '+fmt(wr[0][1],2)+').</li>';
   h+='<li><b>Empuje:</b> con el talón de '+fmt(bg.th)+' m el plano virtual sube h′ = '+fmt(ex.base.r.F.hp)+' m, H′ = '+fmt(ex.base.r.F.Hp)+' m y E_a = '+fmt(ex.base.r.F.Ea,1)+' kN/m.</li></ul>';
   // 2 por qué no basta ensanchar
-  h+='<h5>2. ¿Por qué no basta con ensanchar la base?</h5><p class="xp">Ensanchar B alarga el talón: sube h′ y H′, y el empuje crece con H′². El peso extra mejora el volteo, pero el deslizamiento casi no mejora porque la resistencia crece con ΣV·tan(0,7φ′) ≈ '+fmt(Math.tan(0.7*S.phF*Math.PI/180),2)+'·ΣV mientras E_h también aumenta. '+(PR.sinD?'Sin dentellón, la sección más económica que cumple necesita <b>B = '+fmt(PR.sinD.B)+' m ('+fmt(PR.sinD.kB,2)+'·H)</b>, con mucho más concreto ('+fmt(PR.sinD.A,2)+' m²/m contra '+fmt(P.c.A,2)+').':'Sin dentellón <b>no hay ninguna B hasta 1,20·H que cumpla</b> el deslizamiento.')+'</p>';
+  h+='<h5>2. ¿Por qué no basta con ensanchar la base?</h5><p class="xp">Ensanchar B alarga el talón: sube h′ y H′, y el empuje crece con H′². El peso extra mejora el volteo, pero el deslizamiento casi no mejora '+(S.modo==='su'?'porque en el limo no drenado la resistencia es la adhesión B·0,7·Su ('+fmt(S.fdes*S.su,1)+' kPa por metro de base), que no crece con el peso, mientras E_h también aumenta. ':'porque la resistencia crece con ΣV·tan(0,7φ′) ≈ '+fmt(Math.tan(0.7*S.phF*Math.PI/180),2)+'·ΣV mientras E_h también aumenta. ')+(PR.sinD?'Sin dentellón, la sección más económica que cumple necesita <b>B = '+fmt(PR.sinD.B)+' m ('+fmt(PR.sinD.kB,2)+'·H)</b>, con mucho más concreto ('+fmt(PR.sinD.A,2)+' m²/m contra '+fmt(P.c.A,2)+').':'Sin dentellón <b>no hay ninguna B hasta 1,20·H que cumpla</b> el deslizamiento.')+'</p>';
   // 3 efecto de cada cambio
   h+='<h5>3. Efecto de cada cambio por separado (sobre la sección actual)</h5><p class="xp hint">Ningún cambio por sí solo hace cumplir todo: la propuesta funciona por la combinación. «Probar solo este» aplica ese cambio para que veas su efecto.</p><table class="xt"><thead><tr><th>Cambio</th><th>FS volteo</th><th>FS desliz.</th><th>FS q_u</th><th>e (m)</th><th>E_h</th><th></th></tr></thead><tbody>';
   h+='<tr><td>Actual</td><td>'+fs(b.FSv,3)+'</td><td>'+fs(b.FSd,1.6)+'</td><td>'+fs(b.qu.FS,3)+'</td><td>'+fmt(b.e,3)+'</td><td>'+fmt(b.Eah,1)+'</td><td></td></tr>';
@@ -6073,9 +6074,10 @@ function pasos(k){
   else h+=EQ(V('q','u'),EQL,J(1),EQL,N(u.qu,1),U('kPa'));
   h+='<p class="note">Notación y factores como en la hoja «EGCC» del profe. Los N salen de las fórmulas y reproducen su tabla (p. ej. φ′ = 21°: 15,81 · 7,07 · 6,20).</p>';
   h+='<h5>g) Carga última y factor de seguridad</h5>';
-  h+=EQ(V('Q','u'),EQL,V('q','u'),DOT,mi('B′'),EQL,N(u.qu,1),DOT,N(u.Bp,2),EQL,N(u.Qu,1),U('kN/m'),mo(','),mt('  '),V('FS','q'),EQL,fr(V('Q','u'),mo('Σ')+V('V')),EQL,fr(N(u.Qu,1),N(c.SV,2)),EQL,N(u.FS,2),mo(u.FS>=C.FSq?'≥':'<'),N(C.FSq,1),VERD(u.FS>=C.FSq));
+  h+=EQ(V('P','u'),EQL,V('q','u'),DOT,mi('A′'),EQL,V('q','u'),DOT,mi('B′'),DOT,mn('1'),EQL,N(u.qu,1),DOT,N(u.Bp,2),EQL,N(u.Qu,1),U('kN/m'));
+  h+=EQ(V('FS','q'),EQL,fr(V('P','u'),mo('Σ')+V('V')),EQL,fr(N(u.Qu,1),N(c.SV,2)),EQL,N(u.FS,2),mo(u.FS>=C.FSq?'≥':'<'),N(C.FSq,1),VERD(u.FS>=C.FSq));
   if(KK.m.q) h+='<div class="reason">'+KK.m.q+'</div>';
-  h+='<span class="pend">Convención del curso: Vesić/EGCC y Meyerhof (B′ = B − 2e). Falta confirmar con el profe si usa c′ y φ′ o Su, y si el FS es Q_u/ΣV o q_u/q_max (aquí q_u/q_max = '+fmt(u.FSqmax,2)+').</span>';
+  h+='<p class="note">Convención del curso (la misma del módulo Capacidad de carga): EGCC con Meyerhof, B′ = B − 2e en el tercer término, profundidad con la B real, entregable P_u = q_u·A′ y FS = P_u/ΣV. '+(u.modo==='su'?'Limo no drenado: φ = 0 con Su (N_c = 5,14, N_q = 1, N_γ = 0).':'Drenado: c′ y φ′.')+' Como referencia, q_u/q_max = '+fmt(u.FSqmax,2)+'.</p>';
   /* Paso 6 */
   var sv=R.est.srv;
   sec.q=h; h='<h4>Servicio y asentamiento</h4>';
