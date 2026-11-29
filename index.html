@@ -22,7 +22,7 @@ addEventListener("DOMContentLoaded",()=>{const ios=/iphone|ipad|ipod/i.test(navi
 if("serviceWorker" in navigator&&/^https?:$/.test(location.protocol))addEventListener("load",()=>navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}));
 /* actualización automática: la app instalada (Mac/iPhone/Android) compara su versión con la publicada.
    Al abrirla, si hay una nueva, se recarga sola una vez (los datos quedan guardados); si llega mientras está abierta, avisa. */
-window.APP_VER="202611290251";
+window.APP_VER="202611290254";
 (function(){if(!/^https?:$/.test(location.protocol))return;
   const ver=()=>fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>j&&j.v).catch(()=>null);
   const recargar=()=>{const f=()=>location.reload();if(navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(g=>g&&g.update()).then(f,f);else f();};
@@ -5538,13 +5538,13 @@ var resolver=MUR.resolver, globalBishop=MUR.globalBishop;
 var DEF={tipo:'voladizo',H:4,Df:1,kB:0.7,k:0.125,al:20,
   gR:15,phR:24,cR:0,q:0,
   gF:14,cF:15,phF:25,su:50,Es:15,Hc:4,Cc:0.25,Cs:0.02,e0:1.1,sc:150,
-  gc:24,fdes:0.7,amax:0.25,fk:0.8,delta:0,lim:15,modo:'su',suelo:'M',sueloR:'G',pa:0,hd:0,tFijo:0.5,incl:true,redond:true,qPeso:false,pasivo:false,agua:false,hw:2,gsR:20,circ:true,vista:'est'};
+  gc:24,fdes:0.7,amax:0.25,fk:0.8,delta:0,lim:15,modo:'su',suelo:'M',sueloR:'G',pa:0,hd:0,tFijo:0,incl:true,redond:true,qPeso:false,pasivo:false,agua:false,hw:2,gsR:20,circ:true,vista:'est'};
 /* ejercicio tipo parcial (28 nov 2026): geometría de la Fig. 19 (0,10·H); cumple los 5 chequeos estáticos y sísmicos; sin agua ni sobrecarga */
 var EJ={tipo:'voladizo',H:4,Df:1,kB:0.7,k:0.125,pa:0,hd:0,al:0,gR:18,phR:32,cR:0,q:0,gF:19,cF:0,phF:36,su:50,Es:40,Hc:4,Cc:0.25,Cs:0.02,e0:0.7,sc:150,
   gc:24,fdes:0.7,amax:0.25,fk:0.8,delta:0,lim:15,modo:'cf',suelo:'S',sueloR:'S',incl:true,redond:true,qPeso:false,pasivo:false,agua:false,hw:2,gsR:20,tFijo:0};
 var S=JSON.parse(JSON.stringify(DEF));
-try{var gM=localStorage.getItem('mur.v3'); if(gM){ var o=JSON.parse(gM); for(var kq in DEF) if(o[kq]!==undefined) S[kq]=o[kq]; }}catch(e){}
-function guardar(){ try{localStorage.setItem('mur.v3',JSON.stringify(S));}catch(e){} }
+try{var gM=localStorage.getItem('mur.v4'); if(gM){ var o=JSON.parse(gM); for(var kq in DEF) if(o[kq]!==undefined) S[kq]=o[kq]; }}catch(e){}
+function guardar(){ try{localStorage.setItem('mur.v4',JSON.stringify(S));}catch(e){} }
 var $=function(id){return ROOT.querySelector('#'+id);};
 function fmt(v,d){ if(v===null||v===undefined||isNaN(v)) return '—'; if(!isFinite(v)) return '∞'; d=(d===undefined)?2:d; return v.toFixed(d).replace('.',','); }
 function num(s){ var v=parseFloat(String(s).replace(',','.')); return isNaN(v)?null:v; }
@@ -5656,7 +5656,7 @@ function buildGeo(){
   if(S.hd>0) h+='<tr><td>Dentellón</td><td class="n">'+fmt(S.hd)+'</td><td>ajuste de diseño</td><td></td></tr>';
   h+='</tbody>';
   $('geo').innerHTML=h;
-  $('geo-note').textContent=prop?'Espesores por criterio propio ('+fmt(S.tFijo)+' m), como el tablero del profe. La Fig. 19 da '+(vol?'0,10·H = '+fmt(0.1*H)+' m':'0,12–0,17·H')+'.':'';
+  $('geo-note').textContent=prop?'Espesores por criterio propio ('+fmt(S.tFijo)+' m). La Fig. 19 da '+(vol?'0,10·H = '+fmt(0.1*H)+' m':'0,12–0,17·H')+'.':(vol?'Predimensionamiento con la Fig. 19 (derecha, voladizo): losa = puntera = vástago = 0,10·H = '+fmt(0.1*H)+' m; talón = B − 0,20·H = '+fmt(S.th)+' m. (El 0,50 del tablero sale de 0,12·H = '+fmt(0.12*H)+', que es la figura de gravedad.)':'Predimensionamiento con la Fig. 19 (izquierda, gravedad): losa y puntera = k·H con k de 0,12 a 0,17.');
 }
 
 /* ---------- cálculo ---------- */
