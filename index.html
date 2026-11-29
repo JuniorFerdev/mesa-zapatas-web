@@ -22,7 +22,7 @@ addEventListener("DOMContentLoaded",()=>{const ios=/iphone|ipad|ipod/i.test(navi
 if("serviceWorker" in navigator&&/^https?:$/.test(location.protocol))addEventListener("load",()=>navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}));
 /* actualización automática: la app instalada (Mac/iPhone/Android) compara su versión con la publicada.
    Al abrirla, si hay una nueva, se recarga sola una vez (los datos quedan guardados); si llega mientras está abierta, avisa. */
-window.APP_VER="202611290036";
+window.APP_VER="202611290100";
 (function(){if(!/^https?:$/.test(location.protocol))return;
   const ver=()=>fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>j&&j.v).catch(()=>null);
   const recargar=()=>{const f=()=>location.reload();if(navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(g=>g&&g.update()).then(f,f);else f();};
@@ -1073,7 +1073,7 @@ ol.pasos li.entra{animation:entraPaso .35s ease both}
     <!-- ============ PARÁMETROS ============ -->
     <div>
       <div class="panel">
-        <div class="phead"><h2>Parámetros iniciales</h2><button class="btn" id="btn-tablero" type="button">Restablecer al tablero</button></div>
+        <div class="phead"><h2>Parámetros iniciales</h2><span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" id="btn-tablero" type="button">Ejercicio del tablero</button><button class="btn" id="btn-tipo" type="button">Ejercicio tipo (parcial)</button></span></div>
         <div id="groups"></div>
       </div>
       <div class="panel">
@@ -2391,6 +2391,13 @@ function polyProps(p){ // área y centroide de polígono simple
   A/=2; if(Math.abs(A)<1e-12) return {A:0,cx:0,cy:0};
   return {A:Math.abs(A),cx:cx/(6*A),cy:cy/(6*A)};
 }
+function clipY(p,yc,abajo){ // parte del polígono con y ≤ yc (abajo) o y ≥ yc
+  var out=[],n=p.length; function dentro(q){return abajo?q[1]<=yc:q[1]>=yc;}
+  for(var i=0;i<n;i++){var a=p[i],b=p[(i+1)%n],ia=dentro(a),ib=dentro(b);
+    if(ia) out.push(a);
+    if(ia!==ib){var t=(yc-a[1])/(b[1]-a[1]); out.push([a[0]+t*(b[0]-a[0]),yc]);}}
+  return out;
+}
 function kaRankine(alR,phR){
   var c=Math.cos(alR),c2=Math.cos(phR);
   var r=Math.sqrt(Math.max(0,c*c-c2*c2));
@@ -2418,11 +2425,21 @@ function fuerzas(inp,sis){
   var R2=function(v,n){return inp.redond?Math.round(v*Math.pow(10,n))/Math.pow(10,n):v;};
   var Ka=R2(kaRankine(al,ph),2);
   var hp=R2((G.B-G.xbt)*Math.tan(al),2), Hp=g.H+hp;
-  var sig=R2(Ka*s.gamma*Hp,1), Ea=R2(0.5*sig*Hp,1);
-  var Eah=R2(Ea*Math.cos(al),1), Eav=R2(Ea*Math.sin(al),1), brazoEa=R2(Hp/3,2);
+  var GW=9.81, nf=!!(inp.agua&&inp.agua.hw>0), hw=nf?Math.min(inp.agua.hw,Hp):0, gs=nf?inp.agua.gsat:s.gamma, gp=gs-GW, h1=Hp-hw;
+  var sig,Ea,brazoEa,T1=0,Rr=0,T2=0,sig1=0;
+  if(!nf){ sig=R2(Ka*s.gamma*Hp,1); Ea=R2(0.5*sig*Hp,1); brazoEa=R2(Hp/3,2); }
+  else { // presión efectiva bilineal: γ sobre el N.F. y γ′ = γsat − γw debajo; agua aparte
+    sig1=Ka*s.gamma*h1; sig=R2(sig1+Ka*gp*hw,1);
+    T1=0.5*Ka*s.gamma*h1*h1; Rr=sig1*hw; T2=0.5*Ka*gp*hw*hw;
+    Ea=R2(T1+Rr+T2,1); brazoEa=R2((T1*(hw+h1/3)+Rr*hw/2+T2*hw/3)/(T1+Rr+T2),2); }
+  var Uw=nf?0.5*GW*hw*hw:0, brazoUw=hw/3, Ub=nf?0.5*GW*hw*G.B:0, xUb=2*G.B/3;
+  var Eah=R2(Ea*Math.cos(al),1), Eav=R2(Ea*Math.sin(al),1);
   var Pq=Ka*q*Hp, Pqh=Pq*Math.cos(al), Pqv=Pq*Math.sin(al), brazoPq=Hp/2;
   var gc=inp.gc, pcs=[];
-  function add(nom,poly,gam,tipo){var pp=polyProps(poly); if(pp.A>1e-9) pcs.push({nom:nom,A:pp.A,W:pp.A*gam,x:pp.cx,y:pp.cy,tipo:tipo});}
+  function add(nom,poly,gam,tipo){
+    if(nf&&tipo==='s'){ var pa=polyProps(clipY(poly,hw,false)), pb=polyProps(clipY(poly,hw,true)), A=pa.A+pb.A; if(A<=1e-9) return;
+      var W=pa.A*gam+pb.A*gs; pcs.push({nom:nom,A:A,W:W,x:(pa.A*gam*pa.cx+pb.A*gs*pb.cx)/W,y:(pa.A*gam*pa.cy+pb.A*gs*pb.cy)/W,tipo:tipo,Asat:pb.A}); return; }
+    var pp=polyProps(poly); if(pp.A>1e-9) pcs.push({nom:nom,A:pp.A,W:pp.A*gam,x:pp.cx,y:pp.cy,tipo:tipo});}
   var B=G.B,tb=g.tb,H=g.H;
   add('Zapata',[[0,0],[B,0],[B,tb],[0,tb]],gc,'c');
   if(g.hd>0) add('Dentellón',[[g.pt,0],[g.pt+g.bv,0],[g.pt+g.bv,-g.hd],[g.pt,-g.hd]],gc,'c');
@@ -2436,7 +2453,7 @@ function fuerzas(inp,sis){
   var Wsum=0,Mw=0,Wc=0; pcs.forEach(function(p){p.M=p.W*p.x;Wsum+=p.W;Mw+=p.M;if(p.tipo==='c')Wc+=p.W;});
   var Wq=0,xq=0;
   if(inp.qPeso && q>0){ Wq=q*(B-G.xbt); xq=(B+G.xbt)/2; }
-  return {G:G,Ka:Ka,hp:hp,Hp:Hp,sig:sig,Ea:Ea,Eah:Eah,Eav:Eav,brazoEa:brazoEa,Pq:Pq,Pqh:Pqh,Pqv:Pqv,brazoPq:brazoPq,
+  return {G:G,Ka:Ka,hp:hp,Hp:Hp,sig:sig,nf:nf,hw:hw,gsat:gs,gp:gp,h1:h1,sig1:sig1,T1:T1,Rr:Rr,T2:T2,Uw:Uw,brazoUw:brazoUw,Ub:Ub,xUb:xUb,Ea:Ea,Eah:Eah,Eav:Eav,brazoEa:brazoEa,Pq:Pq,Pqh:Pqh,Pqv:Pqv,brazoPq:brazoPq,
           pcs:pcs,W:Wsum,Mw:Mw,xW:Wsum>0?Mw/Wsum:0,Wc:Wc,Wq:Wq,xq:xq};
 }
 // ---- Pasivo (opcional, NSR-10 H.6.7 dice que NO se cuenta en deslizamiento) ----
@@ -2455,7 +2472,8 @@ function pasivo(inp){
 function caso(inp,F,sismico){
   var g=inp.g,G=F.G,B=G.B,f=inp.f,Hp=F.Hp,al=inp.s.alpha*D2R;
   var Eah=F.Eah+F.Pqh, Eav=F.Eav+F.Pqv;
-  var Mdes=F.Eah*F.brazoEa+F.Pqh*F.brazoPq;
+  var Mdes=F.Eah*F.brazoEa+F.Pqh*F.brazoPq+F.Uw*F.brazoUw+F.Ub*F.xUb;
+  Eah+=F.Uw;
   var sis=null, Fi=0, Mi=0, dEh=0, dEv=0, dEhq=0, dEvq=0;
   if(sismico){
     var a=inp.sis.amax, kh=inp.sis.kst;
@@ -2476,7 +2494,7 @@ function caso(inp,F,sismico){
   }
   var Wv=F.W+F.Wq;
   var Mest=F.Mw+F.Wq*F.xq+F.Eav*B+F.Pqv*B+(sismico?(dEv+dEvq)*B:0);
-  var SV=Wv+Eav;
+  var SV=Wv+Eav-F.Ub;
   var FSv=Mest/Mdes, Mn=Mest-Mdes, xb=Mn/SV, e=Math.abs(B/2-xb);
   // deslizamiento
   var fm=inp.fdes, su0=(inp.modo==='su'), cm=fm*(su0?f.su:f.c), phm=su0?0:fm*f.phi;  // arcilla/limo: adhesión f·Su, φ = 0
@@ -2617,7 +2635,7 @@ function globalBishop(inp,F,sismico){
   }
   return best;
 }
-function resolver(inp){
+function resolver(inp){ /* inp.agua = {hw, gsat}: N.F. en el relleno (opcional) */
   var F=fuerzas(inp);
   var est=caso(inp,F,false), sis=caso(inp,F,true);
   est.qu=capacidad(inp,F,est); if(!sis.invalido) sis.qu=capacidad(inp,F,sis);
@@ -2639,6 +2657,7 @@ function entrada(P){
   return {g:{tipo:P.tipo,H:P.H,bc:P.bc,tb:P.tb,pt:P.pt,bv:P.bv,th:P.th,nf:P.nf,Df:P.Df,hd:P.hd||0},
     s:{gamma:P.gR,phi:P.phR,c:P.cR,alpha:P.al},
     f:{gamma:P.gF,c:P.cF,phi:P.phF,su:P.su,Es:P.Es,Cc:P.Cc,Cs:P.Cs,e0:P.e0,sc:P.sc},
+    agua:P.agua?{hw:P.hw,gsat:P.gsR}:null,
     gc:P.gc,redond:!!P.redond,q:P.q,qPeso:!!P.qPeso,usaPasivo:!!P.pasivo,fdes:P.fdes,modo:P.modo,granular:!esFino(P.suelo),incl:!!P.incl,Hc:P.Hc,
     sis:{amax:P.amax,kst:P.fk*P.amax,delta:P.delta}};
 }
@@ -2649,6 +2668,8 @@ function validar(P){
   if(P.tipo==='gravedad' && G.xbt>P.pt+P.bv+1e-9){av.push('La cara posterior sale del vástago. Sube B/H o baja k.');fatal=true;}
   if(P.al>=P.phR && P.al>0){av.push('El talud α es mayor o igual que φ′ del relleno: Rankine no tiene solución. Baja α.');fatal=true;}
   if(P.phF<=0 && P.modo==='cf'){av.push('Con φ′ = 0 usa el análisis no drenado (Su): elige M o C y «No drenado».');fatal=true;}
+  if(P.agua && (P.hw<=0||P.hw>P.H)){av.push('La altura del agua debe estar entre 0 y H.');fatal=true;}
+  if(P.agua && P.gsR<=P.gR){av.push('γsat del relleno suele ser mayor que γ: revisa.');}
   if(P.Df<1) av.push('NSR-10 H.6.7 pide un desplante D ≥ 1 m.');
   return {av:av,fatal:fatal};
 }
@@ -5493,7 +5514,10 @@ var resolver=MUR.resolver, globalBishop=MUR.globalBishop;
 var DEF={tipo:'voladizo',H:4,Df:1,kB:0.7,k:0.125,al:20,
   gR:15,phR:24,cR:0,q:0,
   gF:14,cF:15,phF:25,su:50,Es:15,Hc:4,Cc:0.25,Cs:0.02,e0:1.1,sc:150,
-  gc:24,fdes:0.7,amax:0.25,fk:0.8,delta:0,lim:15,modo:'su',suelo:'M',sueloR:'G',pa:0,hd:0,incl:true,redond:true,qPeso:false,pasivo:false,circ:true,vista:'est'};
+  gc:24,fdes:0.7,amax:0.25,fk:0.8,delta:0,lim:15,modo:'su',suelo:'M',sueloR:'G',pa:0,hd:0,incl:true,redond:true,qPeso:false,pasivo:false,agua:false,hw:2,gsR:20,circ:true,vista:'est'};
+/* ejercicio tipo parcial (28 nov 2026): cumple los 5 chequeos estáticos y sísmicos; sin agua ni sobrecarga */
+var EJ={tipo:'voladizo',H:4,Df:1,kB:0.7,k:0.125,pa:0,hd:0,al:0,gR:18,phR:32,cR:0,q:0,gF:19,cF:0,phF:36,su:50,Es:40,Hc:4,Cc:0.25,Cs:0.02,e0:0.7,sc:150,
+  gc:24,fdes:0.7,amax:0.25,fk:0.8,delta:0,lim:15,modo:'cf',suelo:'S',sueloR:'S',incl:true,redond:true,qPeso:false,pasivo:false,agua:false,hw:2,gsR:20};
 var S=JSON.parse(JSON.stringify(DEF));
 try{var gM=localStorage.getItem('mur.v2'); if(gM){ var o=JSON.parse(gM); for(var kq in DEF) if(o[kq]!==undefined) S[kq]=o[kq]; }}catch(e){}
 function guardar(){ try{localStorage.setItem('mur.v2',JSON.stringify(S));}catch(e){} }
@@ -5505,8 +5529,8 @@ function r2(v){return Math.round(v*100)/100;}
 /* ---------- parámetros iniciales (lo único que se edita) ---------- */
 var GROUPS=[
  {id:'muro',t:'Muro',f:[['H','H total','m',2],['Df','D (empotre)','m',2],['pa','Puntera adicional (ajuste)','m',2],['hd','Dentellón h_d bajo el vástago','m',2]],custom:'muro'},
- {id:'relleno',t:'Relleno detrás del muro',f:[['gR','γ','kN/m³',1],['phR','φ′','°',1],['cR','c′','kPa',1],['q','Sobrecarga q','kPa',1]],
-   note:'El talud α se cambia en el dibujo. Rankine sobre el plano virtual al final del talón; sin nivel freático (drenaje resuelto).'},
+ {id:'relleno',t:'Relleno detrás del muro',f:[['gR','γ','kN/m³',1],['phR','φ′','°',1],['cR','c′','kPa',1],['q','Sobrecarga q (casa, vía, bodega…)','kPa',1],['gsR','γsat bajo el agua','kN/m³',1],['hw','Altura del agua h_w sobre la base','m',2]],
+   note:'El talud α se cambia en el dibujo. Rankine sobre el plano virtual al final del talón; sin agua por defecto (drenaje resuelto); el N.F. se activa en «Opciones de cálculo».'},
  {id:'fund',t:'Suelo de fundación',f:[['gF','γ','kN/m³',1],['phF','φ′','°',1],['cF','c′','kPa',1],['su','Su','kPa',1],['Es','Es','MPa',1],['Hc','Espesor compresible (supuesto)','m',1],['Cc','Cc','',3],['Cs','Cs','',3],['e0','e₀','',2],['sc','σ′c','kPa',0]],custom:'modo'},
  {id:'cargas',t:'Concreto, sismo y deslizamiento',f:[['gc','γ concreto','kN/m³',1],['fdes','Reducción de c′ y φ′ (deslizamiento)','',2],['amax','a_max (Popayán Aa = 0,25)','g',3],['fk','K_ST / a_max','',2],['delta','δ muro-suelo (Mononobe-Okabe)','°',1]],
    note:'Reducción 0,7 es la del profe (rango 0,6 a 0,8). K_ST = 0,80·a_max.'},
@@ -5520,6 +5544,7 @@ function buildInputs(){
     h+='<details class="grp" id="g-'+g.id+'"><summary>'+g.t+'</summary>';
     if(g.custom==='opc'){
       h+='<div class="fields"><div class="f wide"><label for="in-lim">Límite de servicio δ_t</label><div class="inp"><select id="in-lim" style="width:100%;border:0;background:transparent;padding:6px 8px"><option value="30">Aislada: 30 cm</option><option value="15">Medianera: 15 cm</option><option value="12">Recomendado: 12 cm</option></select></div></div></div>'+
+       '<label class="chk"><input type="checkbox" id="c-nf"><span>Hay agua (N.F.) en el relleno<small>Bajo el N.F. el suelo pesa γsat y empuja con γ′ = γsat − 9,81; se suma el agua U_w = ½·9,81·h_w² y la subpresión bajo la base U_b = ½·9,81·h_w·B.</small></span></label>'+
        '<label class="chk"><input type="checkbox" id="c-redond"><span>Redondear como el tablero<small>K_a a 2 decimales, h′ y H′ a 2, empujes a 1. Apagado usa valores exactos.</small></span></label>'+
        '<label class="chk"><input type="checkbox" id="c-incl"><span>Carga inclinada en q_u<small>Aplica los factores de inclinación i de Vesić.</small></span></label>'+
        '<label class="chk"><input type="checkbox" id="c-qpeso"><span>Peso de q como estabilizante<small>Cuenta la sobrecarga sobre el talón en el volteo. Solo importa si q &gt; 0.</small></span></label>'+
@@ -5545,7 +5570,7 @@ function buildInputs(){
     el.addEventListener('blur',function(){ el.value=fmt(S[f[0]],f[3]); $('fw-'+f[0]).classList.remove('bad'); });
   });});
   $('in-lim').addEventListener('change',function(e){S.lim=num(e.target.value);update();});
-  [['c-redond','redond'],['c-incl','incl'],['c-qpeso','qPeso'],['c-pas','pasivo'],['c-circ','circ']].forEach(function(p){$(p[0]).addEventListener('change',function(e){S[p[1]]=e.target.checked;update();});});
+  [['c-nf','agua'],['c-redond','redond'],['c-incl','incl'],['c-qpeso','qPeso'],['c-pas','pasivo'],['c-circ','circ']].forEach(function(p){$(p[0]).addEventListener('change',function(e){S[p[1]]=e.target.checked;update();});});
   ROOT.querySelectorAll('#suelo button').forEach(function(b){b.addEventListener('click',function(){ var era=(S.suelo==='M'||S.suelo==='C'); S.suelo=b.dataset.s; var fino=(S.suelo==='M'||S.suelo==='C'); if(!fino) S.modo='cf'; else if(!era) S.modo='su'; update();});});
   ROOT.querySelectorAll('#modo button').forEach(function(b){b.addEventListener('click',function(){S.modo=b.dataset.m;update();});});
   ROOT.querySelectorAll('#sueloR button').forEach(function(b){b.addEventListener('click',function(){S.sueloR=b.dataset.s; if(S.sueloR==='G'||S.sueloR==='S') S.cR=0; update();});});
@@ -5556,6 +5581,7 @@ function buildInputs(){
 function syncInputs(){
   GROUPS.forEach(function(g){ g.f.forEach(function(f){ var el=$('in-'+f[0]); if(document.activeElement!==el) el.value=fmt(S[f[0]],f[3]); });});
   $('in-lim').value=String(S.lim);
+  $('c-nf').checked=S.agua; ['gsR','hw'].forEach(function(id){ $('fw-'+id).style.display=S.agua?'':'none'; });
   $('c-redond').checked=S.redond;$('c-incl').checked=S.incl;$('c-qpeso').checked=S.qPeso;$('c-pas').checked=S.pasivo;$('c-circ').checked=S.circ;
   ROOT.querySelectorAll('#suelo button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.s===S.suelo?'true':'false');});
   var fino=(S.suelo==='M'||S.suelo==='C'), dren=(S.modo==='cf');
@@ -5800,7 +5826,7 @@ function dibujo(){
   var cosA=Math.cos(al), sinA=Math.sin(al), qS=S.q||0, sigq=F.Ka*qS, sigT=F.sig+sigq;
   var sisD=(S.vista==='sis'&&!R.sis.invalido&&c.sis)?c.sis:null, dEh=sisD?sisD.dPAE*cosA:0;
   var Fm=Math.max(F.Ea,F.Pqh,dEh,1e-6), pe=1.4/Fm, ps=1.1/Math.max(sigT,1e-6);
-  var cols=[{y:Hp/3,f:F.Eah,nom:'Eah',arm:'H′/3',col:'var(--bad)'}];
+  var cols=[{y:F.nf?F.brazoEa:Hp/3,f:F.Eah,nom:'Eah',arm:F.nf?'ȳ':'H′/3',col:'var(--bad)'}];
   if(qS>0&&F.Pqh>0.05) cols.push({y:Hp/2,f:F.Pqh,nom:'Pq,h',arm:'H′/2',col:'var(--warn)'});
   if(sisD&&dEh>0.05) cols.push({y:2*Hp/3,f:dEh,nom:'ΔPAE,h',arm:'2H′/3',col:'var(--alpha)'});
   cols.sort(function(a,b){return a.y-b.y;});
@@ -5862,14 +5888,17 @@ function dibujo(){
   function T(x,y,txt,fill,anc,fs,wt){ return '<text x="'+x.toFixed(1)+'" y="'+y.toFixed(1)+'" text-anchor="'+(anc||'start')+'" fill="'+fill+'" font-size="'+(fs||12)+'"'+(wt?' font-weight="'+wt+'"':'')+' stroke="var(--soil)" stroke-width="3.4" stroke-linejoin="round" paint-order="stroke">'+txt+'</text>'; }
   // prisma de presión activa sobre el plano virtual (paralela al talud)
   var bx=B, tipx=B+ps*sigT*cosA, tipy=ps*sigT*sinA, topx=B+ps*sigq*cosA, topy=Hp+ps*sigq*sinA;
-  s+='<polygon points="'+P([[bx,Hp],[bx,0],[tipx,tipy],[topx,topy]])+'" fill="var(--bad)" opacity=".16" stroke="var(--bad)" stroke-width="1.2"/>';
+  var prisma=[[bx,Hp],[bx,0],[tipx,tipy]]; if(F.nf){ var sgb=sigq+F.sig1; prisma.push([bx+ps*sgb*cosA,F.hw+ps*sgb*sinA]); }
+  prisma.push([topx,topy]);
+  if(F.nf){ var uw=9.81*F.hw*ps; s+='<polygon points="'+P([[bx,F.hw],[bx,0],[bx+uw,0]])+'" fill="#2E86C1" opacity=".22" stroke="#2E86C1" stroke-width="1"/>'; s+='<line x1="'+X(G.xbt)+'" x2="'+X(xmax)+'" y1="'+Y(F.hw)+'" y2="'+Y(F.hw)+'" stroke="#2E86C1" stroke-width="1.4" stroke-dasharray="8 4"/>'+T(X(xmax)-6,Y(F.hw)-6,'▽ N.F. (h_w = '+fmt(F.hw)+' m)','#2E86C1','end',12,600)+T(X(bx+uw)+4,Y(0)-6,'U_w = '+fmt(F.Uw,1),'#2E86C1','start',11.5,600); }
+  s+='<polygon points="'+P(prisma)+'" fill="var(--bad)" opacity=".16" stroke="var(--bad)" stroke-width="1.2"/>';
   [0,0.25,0.5,0.75,1].forEach(function(fz){ var sg=sigq+F.sig*fz, yy=Hp*(1-fz), len=ps*sg; if(len<0.07) return;
     s+='<line x1="'+X(bx+len*cosA)+'" y1="'+Y(yy+len*sinA)+'" x2="'+X(bx)+'" y2="'+Y(yy)+'" stroke="var(--bad)" stroke-width="1.3" marker-end="url(#ah)" opacity=".75"/>'; });
   s+=T(X(tipx)+6,Y(tipy)-6,'σ′a = '+fmt(F.sig,1)+' kPa','var(--bad)','start',12,600);
   if(qS>0) s+=T(X(topx)+8,Y(topy)+15,'Ka·q = '+fmt(sigq,1)+' kPa','var(--warn)','start',11.5);
   s+=T(X(bx)+10,Y(Hp)+(qS>0?32:30),'prisma de presión activa','var(--bad)','start',11.5);
   // resultante Ea y componentes en P = (B, H′/3)
-  var ey2=Hp/3, ex0=pe*F.Ea*cosA, ey0=pe*F.Ea*sinA, eh=pe*F.Eah, ev=pe*F.Eav;
+  var ey2=F.nf?F.brazoEa:Hp/3, ex0=pe*F.Ea*cosA, ey0=pe*F.Ea*sinA, eh=pe*F.Eah, ev=pe*F.Eav;
   s+='<line x1="'+X(B+ex0)+'" y1="'+Y(ey2+ey0)+'" x2="'+X(B)+'" y2="'+Y(ey2)+'" stroke="var(--bad)" stroke-width="1.8" stroke-dasharray="6 3" marker-end="url(#ah)"/>';
   if(ey0*sc>12) s+=T(X(B+ex0)+6,Y(ey2+ey0)-4,'Ea = '+fmt(F.Ea,1)+' kN/m','var(--bad)','start',12.5,600);
   s+='<line x1="'+X(B+eh)+'" y1="'+Y(ey2)+'" x2="'+X(B)+'" y2="'+Y(ey2)+'" stroke="var(--bad)" stroke-width="3" marker-end="url(#ah)"/>';
@@ -5995,10 +6024,17 @@ function pasos(k){
   h+=EQ(V('K','a'),EQL,FN('cos')+mi('α'),DOT,fr(FN('cos')+mi('α')+mo('−')+sq(FN2('cos')+mi('α')+mo('−')+FN2('cos')+mi('φ′')),FN('cos')+mi('α')+mo('+')+sq(FN2('cos')+mi('α')+mo('−')+FN2('cos')+mi('φ′'))));
   h+=EQ(V('K','a'),EQL,N(cc,4),DOT,fr(N(cc,4)+mo('−')+N(rr,4),N(cc,4)+mo('+')+N(rr,4)),EQL,N(F.Ka,dka));
   h+=EQ(mi('h′'),EQL,V('b','talón efectivo',1),DOT,FN('tan')+mi('α'),EQL,N(B-G.xbt,2),DOT,FN('tan')+mn(fmt(al,1))+mo('°'),EQL,N(F.hp,2),U('m'),mo(','),mi('H′'),EQL,V('H'),mo('+'),mi('h′'),EQL,N(S.H,2),mo('+'),N(F.hp,2),EQL,N(F.Hp,2),U('m'));
+  if(F.nf){
+    h+=EQ(V('h','1'),EQL,mi('H′')+mo('−')+V('h','w'),EQL,N(F.h1,2),U('m'),mo(','),mt('   '),mi('γ′'),EQL,V('γ','sat')+mo('−')+V('γ','w'),EQL,N(F.gsat,1)+mo('−')+mn('9,81'),EQL,N(F.gp,2),U('kN/m³'));
+    h+=EQ(V('σ′','a'),EQL,V('K','a')+P(mi('γ')+V('h','1')+mo('+')+mi('γ′')+V('h','w')),EQL,N(F.Ka,dka)+P(N(S.gR,1)+DOT+N(F.h1,2)+mo('+')+N(F.gp,2)+DOT+N(F.hw,2)),EQL,N(F.sig,1),U('kPa'));
+    h+=EQ(V('E','a'),EQL,fr(mn('1'),mn('2'))+V('K','a')+mi('γ')+sp(V('h','1'),mn('2'))+mo('+')+V('K','a')+mi('γ')+V('h','1')+V('h','w')+mo('+')+fr(mn('1'),mn('2'))+V('K','a')+mi('γ′')+sp(V('h','w'),mn('2')),EQL,N(F.T1,2)+mo('+')+N(F.Rr,2)+mo('+')+N(F.T2,2),EQL,N(F.Ea,1),U('kN/m'));
+    h+=EQ(V('U','w'),EQL,fr(mn('1'),mn('2'))+V('γ','w')+sp(V('h','w'),mn('2')),EQL,N(F.Uw,2),U('kN/m'),mt('  (brazo h_w/3 = '+fmt(F.brazoUw,2)+' m)'),mo(','),mt('   '),V('U','b'),EQL,fr(mn('1'),mn('2'))+V('γ','w')+V('h','w')+mi('B'),EQL,N(F.Ub,2),U('kN/m'),mt('  (brazo 2B/3 = '+fmt(F.xUb,2)+' m)'));
+  } else
   h+=EQ(V('σ′','a'),EQL,V('K','a'),DOT,mi('γ'),DOT,mi('H′'),EQL,N(F.Ka,dka),DOT,N(S.gR,1),DOT,N(F.Hp,2),EQL,N(F.sig,1),U('kPa'));
-  h+=EQ(V('E','a'),EQL,fr(mn('1'),mn('2')),DOT,V('σ′','a'),DOT,mi('H′'),EQL,fr(mn('1'),mn('2')),DOT,N(F.sig,1),DOT,N(F.Hp,2),EQL,N(F.Ea,1),U('kN/m'));
+  if(!F.nf) h+=EQ(V('E','a'),EQL,fr(mn('1'),mn('2')),DOT,V('σ′','a'),DOT,mi('H′'),EQL,fr(mn('1'),mn('2')),DOT,N(F.sig,1),DOT,N(F.Hp,2),EQL,N(F.Ea,1),U('kN/m'));
   h+=EQ(V('E','ah'),EQL,V('E','a'),DOT,FN('cos')+mi('α'),EQL,N(F.Ea,1),DOT,FN('cos')+mn(fmt(al,1))+mo('°'),EQL,N(F.Eah,1),U('kN/m'),mo(','),V('E','av'),EQL,V('E','a'),DOT,FN('sen')+mi('α'),EQL,N(F.Eav,1),U('kN/m'));
-  h+=EQ(mt('brazo de ')+V('E','a'),EQL,fr(mi('H′'),mn('3')),EQL,fr(N(F.Hp,2),mn('3')),EQL,N(F.brazoEa,2),U('m'));
+  if(F.nf) h+=EQ(mt('brazo de ')+V('E','a'),EQL,mt('ΣE·y / E_a'),EQL,N(F.brazoEa,2),U('m'),mt('  (diagrama bilineal)'));
+  else h+=EQ(mt('brazo de ')+V('E','a'),EQL,fr(mi('H′'),mn('3')),EQL,fr(N(F.Hp,2),mn('3')),EQL,N(F.brazoEa,2),U('m'));
   if(S.q>0) h+=EQ(V('ΔP','q'),EQL,V('K','a'),DOT,mi('q'),DOT,mi('H′'),EQL,N(F.Ka,dka),DOT,N(S.q,1),DOT,N(F.Hp,2),EQL,N(F.Pq,1),U('kN/m'),mt(' (brazo H′/2 = '+fmt(F.brazoPq,2)+' m)'));
   h+='<p class="note">Pesos por piezas, momentos respecto a la punta de la puntera:</p><div class="scroll"><table class="tbl"><thead><tr><th>Pieza</th><th>W (kN/m)</th><th>brazo x (m)</th><th>M (kN·m/m)</th></tr></thead><tbody>';
   F.pcs.forEach(function(p){h+='<tr><td>'+p.nom+'</td><td>'+fmt(p.W)+'</td><td>'+fmt(p.x)+'</td><td>'+fmt(p.M)+'</td></tr>';});
@@ -6013,10 +6049,10 @@ function pasos(k){
   /* Paso 3 */
   sec.f=h; h='<h4>Volteo y excentricidad</h4>';
   h+=EQ(SMe,EQL,mo('Σ')+V('W')+DOT,mi('x'),mo('+'),V('E','av'),DOT,mi('B')+(vs?mo('+')+mo('Δ')+V('E','av')+DOT+mi('B'):''),EQL,N(c.Mest,2),U('kN·m/m'));
-  h+=EQ(SMd,EQL,V('E','ah'),DOT,fr(mi('H′'),mn('3')),EQL,N(F.Eah,1),DOT,N(F.brazoEa,2),(vs?mt(' + sismo'):''),EQL,N(c.Mdes,2),U('kN·m/m'));
+  h+=EQ(SMd,EQL,V('E','ah'),DOT,(F.nf?mi('y'):fr(mi('H′'),mn('3'))),(F.nf?mo('+')+V('U','w')+DOT+fr(V('h','w'),mn('3'))+mo('+')+V('U','b')+DOT+fr(mn('2')+mi('B'),mn('3')):''),EQL,N(F.Eah,1),DOT,N(F.brazoEa,2),(F.nf?mo('+')+N(F.Uw,2)+DOT+N(F.brazoUw,2)+mo('+')+N(F.Ub,2)+DOT+N(F.xUb,2):''),(vs?mt(' + sismo'):''),EQL,N(c.Mdes,2),U('kN·m/m'));
   h+=EQ(V('FS','v'),EQL,fr(SMe,SMd),EQL,fr(N(c.Mest,2),N(c.Mdes,2)),EQL,N(c.FSv,2),mo(c.FSv>=C.FSv?'≥':'<'),N(C.FSv,1),VERD(c.FSv>=C.FSv));
   if(KK.m.v) h+='<div class="reason">'+KK.m.v+'</div>';
-  h+=EQ(V('M','neto',1),EQL,SMe,mo('−'),SMd,EQL,N(c.Mn,2),U('kN·m/m'),mo(','),mo('Σ')+V('V'),EQL,N(c.SV,2),U('kN/m'));
+  h+=EQ(V('M','neto',1),EQL,SMe,mo('−'),SMd,EQL,N(c.Mn,2),U('kN·m/m'),mo(','),mo('Σ')+V('V'),EQL,(F.nf?mo('Σ')+V('W')+mo('+')+V('E','av')+mo('−')+V('U','b')+EQL:''),N(c.SV,2),U('kN/m'));
   h+=EQ(mi('x̄'),EQL,fr(V('M','neto',1),mo('Σ')+V('V')),EQL,fr(N(c.Mn,2),N(c.SV,2)),EQL,N(c.xb,3),U('m'));
   h+=EQ(mi('e'),EQL,AB(fr(mi('B'),mn('2'))+mo('−')+mi('x̄')),EQL,AB(N(B/2,2)+mo('−')+N(c.xb,3)),EQL,N(c.e,3),U('m'),mo(c.e<=C.eB+1e-9?'≤':'>'),fr(mi('B'),mn(vs?'4':'6')),EQL,N(C.eB,3),U('m'),VERD(c.e<=C.eB+1e-9));
   if(KK.m.e) h+='<div class="reason">'+KK.m.e+'</div>';
@@ -6113,6 +6149,7 @@ function setTipo(t){ S.tipo=t; S.k=(t==='voladizo')?0.125:0.15; $('tab-gravedad'
 $('tab-gravedad').addEventListener('click',function(){ if(S.tipo!=='gravedad') setTipo('gravedad'); });
 $('tab-voladizo').addEventListener('click',function(){ if(S.tipo!=='voladizo') setTipo('voladizo'); });
 $('btn-tablero').addEventListener('click',function(){ S=JSON.parse(JSON.stringify(DEF)); setTipo('voladizo'); S.k=0.125; update(); });
+if($('btn-tipo')) $('btn-tipo').addEventListener('click',function(){ var v=S.vista,c=S.circ; S=JSON.parse(JSON.stringify(EJ)); S.vista=v; S.circ=c; setTipo('voladizo'); S.k=0.125; update(); });
 ROOT.querySelectorAll('.vsel button').forEach(function(b){ b.addEventListener('click',function(){ S.vista=b.dataset.v; render(); }); });
 buildInputs(); update();
 })();
