@@ -22,7 +22,7 @@ addEventListener("DOMContentLoaded",()=>{const ios=/iphone|ipad|ipod/i.test(navi
 if("serviceWorker" in navigator&&/^https?:$/.test(location.protocol))addEventListener("load",()=>navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}));
 /* actualización automática: la app instalada (Mac/iPhone/Android) compara su versión con la publicada.
    Al abrirla, si hay una nueva, se recarga sola una vez (los datos quedan guardados); si llega mientras está abierta, avisa. */
-window.APP_VER="202611300907";
+window.APP_VER="202611301533";
 (function(){if(!/^https?:$/.test(location.protocol))return;
   const ver=()=>fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>j&&j.v).catch(()=>null);
   const recargar=()=>{const f=()=>location.reload();if(navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(g=>g&&g.update()).then(f,f);else f();};
@@ -1089,6 +1089,7 @@ ol.pasos li.entra{animation:entraPaso .35s ease both}
   <div class="tabs" role="tablist" aria-label="Tipo de muro">
     <button class="tab" role="tab" id="tab-voladizo" aria-selected="true">Voladizo</button>
     <button class="tab" role="tab" id="tab-gravedad" aria-selected="false">Gravedad</button>
+    <button class="tab" role="tab" id="tab-gaviones" aria-selected="false">Gaviones</button>
   </div>
   <div class="pre"><button class="btn sec" id="btn-tablero" type="button">Ejercicio del tablero</button><button class="btn sec" id="btn-tipo" type="button">Ejercicio tipo (parcial)</button><button class="btn sec" id="btn-fin" type="button">Tablero rediseñado (suelo mejorado)</button></div>
 </div>
@@ -2419,6 +2420,7 @@ function kaeMO(phR,psiR,alR,deltaR){ // Mononobe-Okabe, cara vertical (theta=0),
   return num/den;
 }
 function geom(g){
+  if(g.tipo==='gaviones'){ var c0=g.capas[0], ct=g.capas[g.capas.length-1]; return {B:c0.x1-c0.x0,hs:g.H-g.tb,xft:ct.x0,xbt:ct.x1,gav:true}; }
   var B=g.pt+g.bv+g.th, hs=g.H-g.tb, xft,xbt;
   if(g.tipo==='voladizo'){ xbt=g.pt+g.bv; xft=xbt-g.bc; }
   else { xft=g.pt+g.nf*hs; xbt=xft+g.bc; }
@@ -2447,6 +2449,11 @@ function fuerzas(inp,sis){
       var W=pa.A*gam+pb.A*gs; pcs.push({nom:nom,A:A,W:W,x:(pa.A*gam*pa.cx+pb.A*gs*pb.cx)/W,y:(pa.A*gam*pa.cy+pb.A*gs*pb.cy)/W,tipo:tipo,Asat:pb.A}); return; }
     var pp=polyProps(poly); if(pp.A>1e-9) pcs.push({nom:nom,A:pp.A,W:pp.A*gam,x:pp.cx,y:pp.cy,tipo:tipo});}
   var B=G.B,tb=g.tb,H=g.H;
+  if(g.tipo==='gaviones'){
+    g.capas.forEach(function(c,i){ add('Gavión hilada '+(i+1)+' ('+(c.x1-c.x0).toFixed(2)+' × '+(c.y1-c.y0).toFixed(2)+' m)',[[c.x0,c.y0],[c.x1,c.y0],[c.x1,c.y1],[c.x0,c.y1]],inp.gG,'c'); });
+    g.capas.forEach(function(c,i){ if(i>0 && c.x1<B-1e-9) add('Suelo sobre el escalón '+(i+1),[[c.x1,c.y0],[B,c.y0],[B,c.y1],[c.x1,c.y1]],s.gamma,'s'); });
+    if(G.xbt<B-1e-9) add('Suelo del talud (triángulo)',[[G.xbt,H],[B,H],[B,H+hp]],s.gamma,'s');
+  } else {
   add('Zapata',[[0,0],[B,0],[B,tb],[0,tb]],gc,'c');
   if(g.hd>0) add('Dentellón',[[g.pt,0],[g.pt+g.bv,0],[g.pt+g.bv,-g.hd],[g.pt,-g.hd]],gc,'c');
   add('Vástago (rectángulo)',[[G.xft,tb],[G.xbt,tb],[G.xbt,H],[G.xft,H]],gc,'c');
@@ -2455,6 +2462,7 @@ function fuerzas(inp,sis){
   add('Suelo sobre el talón (rectángulo)',[[g.pt+g.bv,tb],[B,tb],[B,H],[g.pt+g.bv,H]],s.gamma,'s');
   add('Suelo sobre cara inclinada (cuña)',[[G.xbt,H],[g.pt+g.bv,H],[g.pt+g.bv,tb]],s.gamma,'s');
   add('Suelo del talud (triángulo)',[[G.xbt,H],[B,H],[B,H+hp]],s.gamma,'s');
+  }
   pcs.forEach(function(p){p.W=R2(p.W,2);});
   var Wsum=0,Mw=0,Wc=0; pcs.forEach(function(p){p.M=p.W*p.x;Wsum+=p.W;Mw+=p.M;if(p.tipo==='c')Wc+=p.W;});
   var Wq=0,xq=0;
@@ -2595,8 +2603,11 @@ function globalBishop(inp,F,sismico){
   var gF=f.gamma, gB=s.gamma;
   function xfront(y){ return g.pt+(G.xft-g.pt)*(y-tb)/(H-tb); }
   function xback(y){ return (g.pt+g.bv)+(G.xbt-(g.pt+g.bv))*(y-tb)/(H-tb); }
+  var gav=g.tipo==='gaviones';
+  function topGav(x){ var t=0; g.capas.forEach(function(c){ if(x>=c.x0-1e-9&&x<=c.x1+1e-9&&c.y1>t) t=c.y1; }); return t; }
   function surf(x){
     if(x<0) return Df;
+    if(gav){ if(x>G.xbt) return H+(x-G.xbt)*al; return Math.max(topGav(x),Df); }
     if(x<=G.xft){ // delante del vástago: suelo frontal hasta Df
       var yf=Df; return (Df<=tb)?tb:Df; }
     if(x<=G.xbt) return H;
@@ -2607,6 +2618,8 @@ function globalBishop(inp,F,sismico){
   function mat(x,y){ // 0 aire,1 concreto,2 relleno,3 suelo fundación
     if(y<0) return 3;
     if(x<0) return y<=Df?3:0;
+    if(gav){ for(var k=0;k<g.capas.length;k++){ var c=g.capas[k]; if(y>=c.y0&&y<=c.y1){ if(x>=c.x0&&x<=c.x1) return 1; if(x>c.x1) return 2; return y<=Df?3:0; } }
+      if(x>B) return 2; return (y<=H+(x-G.xbt)*al && x>G.xbt)?2:0; }
     if(y<=tb && x<=B) return 1;
     // dentro del vástago
     if(y>tb && y<=H){
@@ -2619,7 +2632,7 @@ function globalBishop(inp,F,sismico){
     if(y>H) return (y<=H+(x-G.xbt)*al && x>G.xbt)?2:0;
     return 2;
   }
-  var gam=[0,gc,gB,gF];
+  var gam=[0,gav?inp.gG:gc,gB,gF];
   var best={FS:1e9}, dx=inp.fino?0.15:0.25;
   var xmin=-2.5*B-2, xmax=B+3.5*H;
   function evalCirc(xc,yc,R,detalle){
@@ -2670,11 +2683,32 @@ function globalBishop(inp,F,sismico){
   }
   return best;
 }
+/* ---- Gaviones: chequeos internos en cada junta entre hiladas (lo que está encima de la junta j).
+   Empuje de Rankine sobre el plano virtual x = B desde la junta hasta la superficie; momentos respecto al borde frontal de la hilada j.
+   Deslizamiento entre hiladas con φ* = 25·γ_g − 10 (γ_g en t/m³; criterio Maccaferri, no está en la guía). ---- */
+function internos(inp,F){
+  var g=inp.g; if(g.tipo!=='gaviones') return null;
+  var s=inp.s, al=s.alpha*D2R, B=F.G.B, Ka=F.Ka, q=inp.q||0, gG=inp.gG, H=g.H, hp=F.hp, Hp=F.Hp;
+  var phis=25*gG/9.81-10, out=[];
+  for(var j=1;j<g.capas.length;j++){
+    var yj=g.capas[j].y0, cj=g.capas[j], xf=cj.x0, bj=cj.x1-cj.x0, W=0, M=0;
+    for(var k=j;k<g.capas.length;k++){ var c=g.capas[k], w=(c.x1-c.x0)*(c.y1-c.y0)*gG; W+=w; M+=w*((c.x0+c.x1)/2-xf);
+      if(c.x1<B-1e-9){ var ws=(B-c.x1)*(c.y1-c.y0)*s.gamma; W+=ws; M+=ws*((c.x1+B)/2-xf); } }
+    if(F.G.xbt<B-1e-9){ var wt=0.5*(B-F.G.xbt)*hp*s.gamma; W+=wt; M+=wt*(F.G.xbt+2*(B-F.G.xbt)/3-xf); }
+    var Hj=Hp-yj, Ea=0.5*Ka*s.gamma*Hj*Hj, Eah=Ea*Math.cos(al), Eav=Ea*Math.sin(al), Pq=Ka*q*Hj, Pqh=Pq*Math.cos(al), Pqv=Pq*Math.sin(al);
+    var N=W+Eav+Pqv, Mest=M+(Eav+Pqv)*(B-xf), Mdes=Eah*Hj/3+Pqh*Hj/2, Hh=Eah+Pqh;
+    var FSv=Mest/Mdes, xb=(Mest-Mdes)/N, e=Math.abs(bj/2-xb), T=N*Math.tan(phis*D2R), FSd=T/Hh;
+    out.push({j:j,y:yj,b:bj,xf:xf,W:W,Hj:Hj,Ea:Ea,Eah:Eah,Eav:Eav,Pqh:Pqh,N:N,Mest:Mest,Mdes:Mdes,FSv:FSv,xb:xb,e:e,eLim:bj/6,phis:phis,T:T,FSd:FSd,
+      ok:FSv>=MIN.est.FSv&&e<=bj/6+1e-9&&FSd>=MIN.est.FSd});
+  }
+  return {phis:phis,juntas:out,ok:out.every(function(o){return o.ok;})};
+}
 function resolver(inp){ /* inp.agua = {hw, gsat}: N.F. en el relleno (opcional) */
   var F=fuerzas(inp);
   var est=caso(inp,F,false), sis=caso(inp,F,true);
   est.qu=capacidad(inp,F,est); if(!sis.invalido) sis.qu=capacidad(inp,F,sis);
   est.srv=servicio(inp,F,est);
+  est.int=internos(inp,F);
   return {F:F,est:est,sis:sis};
 }
 
@@ -2683,7 +2717,14 @@ function r2(v){return Math.round(v*100)/100;}
 function cm(v){return Math.ceil(v*100-1e-9)/100;}
 /* Fig. 19 (pág. 54): voladizo → losa, puntera y vástago en la base = 0,10·H (vástago ≥ corona + 0,02·h para el talud mínimo);
    gravedad → losa y puntera = k·H con k de 0,12 a 0,17. B = (B/H)·H con B/H de 0,50 a 0,70. tFijo > 0: espesores por criterio propio. */
+function derivarGav(P){
+  var H=P.H, h0=P.hcG||1, n=Math.max(1,Math.round(H/h0)), hc=H/n, bt=P.bTop||1, B=Math.max(bt,Math.ceil(P.kB*H/0.5-1e-9)*0.5), capas=[], atras=P.escG==='atras';
+  for(var i=0;i<n;i++){ var b=(i===n-1||n===1)?(n===1?B:bt):Math.ceil((bt+(B-bt)*(n-1-i)/(n-1))/0.5-1e-9)*0.5; if(i===0) b=B; b=Math.min(b,i>0?capas[i-1].x1-capas[i-1].x0:B);
+    capas.push(atras?{x0:0,x1:b,y0:i*hc,y1:(i+1)*hc}:{x0:B-b,x1:B,y0:i*hc,y1:(i+1)*hc}); }
+  return {capas:capas,nG:n,hcEff:hc,tb:hc,bc:capas[n-1].x1-capas[n-1].x0,nf:0,pt:0,bv:B,th:0,hd:0,pa:0,gG:(P.gpG||25)*(1-(P.porG===undefined?0.3:P.porG))};
+}
 function derivar(P){
+  if(P.tipo==='gaviones') return derivarGav(P);
   var H=P.H, B=r2(P.kB*H), o={bc:0.30,nf:0.02}, pa=P.pa||0, vol=P.tipo==='voladizo';
   var t=(P.tFijo>0)?P.tFijo:(vol?0.10*H:P.k*H);
   o.tb=r2(t); o.pt=r2(o.tb+pa);
@@ -2694,7 +2735,7 @@ function derivar(P){
 function conGeo(P){ var Q={}; for(var k in P) Q[k]=P[k]; var o=derivar(P); for(var k2 in o) Q[k2]=o[k2]; return Q; }
 function esFino(s){ return s==='M'||s==='C'; }
 function entrada(P){
-  return {g:{tipo:P.tipo,H:P.H,bc:P.bc,tb:P.tb,pt:P.pt,bv:P.bv,th:P.th,nf:P.nf,Df:P.Df,hd:P.hd||0},
+  return {g:{tipo:P.tipo,H:P.H,bc:P.bc,tb:P.tb,pt:P.pt,bv:P.bv,th:P.th,nf:P.nf,Df:P.Df,hd:P.hd||0,capas:P.capas||null},gG:P.gG||0,
     s:{gamma:P.gR,phi:P.phR,c:P.cR,alpha:P.al},
     f:{gamma:P.gF,c:P.cF,phi:P.phF,su:P.su,Es:P.Es,Cc:P.Cc,Cs:P.Cs,e0:P.e0,sc:P.sc,cv:(P.cv6||0)*1e-6,ca:P.ca||0},dren:P.dren===1?1:2,tServ:20,
     agua:P.agua?{hw:P.hw,gsat:P.gsR}:null,
@@ -2703,6 +2744,16 @@ function entrada(P){
     sis:{amax:P.amax,kst:P.fk*P.amax,delta:P.delta}};
 }
 function validar(P){
+  if(P.tipo==='gaviones'){ var av2=[], fat=false, B0=P.capas[0].x1-P.capas[0].x0;
+    if(P.nG<1||!(P.hcEff>0)){av2.push('Altura de hilada no válida.');fat=true;}
+    if(P.al>=P.phR && P.al>0){av2.push('El talud α es mayor o igual que φ′ del relleno: Rankine no tiene solución. Baja α.');fat=true;}
+    if(P.phF<=0 && P.modo==='cf'){av2.push('Con φ′ = 0 usa el análisis no drenado (Su): elige M o C y «No drenado».');fat=true;}
+    if(P.agua && (P.hw<=0||P.hw>P.H)){av2.push('La altura del agua debe estar entre 0 y H.');fat=true;}
+    if((P.bTop||1)<1-1e-9) av2.push('Ancho de la hilada superior < 1,0 m: los gaviones comerciales tienen 1,0 m de ancho mínimo.');
+    if(B0<0.5*P.H-1e-9||B0>0.7*P.H+0.5) av2.push('B = '+B0.toFixed(2)+' m está fuera de 0,5–0,7·H (Fig. 19); se redondea a módulos de 0,5 m.');
+    if(Math.abs(P.hcEff-(P.hcG||1))>1e-6) av2.push('H no es múltiplo de la altura de hilada: se usan '+P.nG+' hiladas de '+P.hcEff.toFixed(3)+' m.');
+    if(P.Df<1) av2.push('NSR-10 H.6.7 pide un desplante D ≥ 1 m.');
+    return {av:av2,fatal:fat}; }
   var G=geom(P), av=[], fatal=false;
   if(P.H<=P.tb||P.th<=0||P.bv<=0){av.push('La geometría calculada no es válida. Sube B/H o baja k.');fatal=true;}
   if(P.tipo==='voladizo' && P.bv<P.bc-1e-9){av.push('El vástago en la base (k·H) debe ser ≥ la corona de 0,30 m. Sube H o k.');fatal=true;}
@@ -2718,25 +2769,26 @@ function validar(P){
 }
 // Mínimos NSR-10 (Tabla H.6.9-1, como en el tablero)
 var MIN={est:{FSv:3.0,eDiv:6,FSd:1.6,FSq:3.0,glob:1.5},sis:{FSv:2.0,eDiv:4,FSd:1.05,FSq:1.5,glob:1.05}};
-function cumpleEstatico(r,lim){ var e=r.est,B=r.F.G.B; return e.FSv>=MIN.est.FSv&&e.e<=B/MIN.est.eDiv+1e-9&&e.FSd>=MIN.est.FSd&&e.qu.FS>=MIN.est.FSq&&e.srv.dt<=lim; }
+function cumpleEstatico(r,lim){ var e=r.est,B=r.F.G.B; return e.FSv>=MIN.est.FSv&&e.e<=B/MIN.est.eDiv+1e-9&&e.FSd>=MIN.est.FSd&&e.qu.FS>=MIN.est.FSq&&e.srv.dt<=lim&&(!e.int||e.int.ok); }
 function cumpleSismico(r){ var z=r.sis,B=r.F.G.B; if(z.invalido) return true; return z.FSv>=MIN.sis.FSv&&z.e<=B/MIN.sis.eDiv+1e-9&&z.FSd>=MIN.sis.FSd&&!!z.qu&&z.qu.FS>=MIN.sis.FSq; }
 function evaluar(P){ var Q=conGeo(P), v=validar(Q); if(v.fatal) return {ok:false,fatal:true,Q:Q}; var r=resolver(entrada(Q)); return {ok:cumpleEstatico(r,P.lim)&&cumpleSismico(r),r:r,Q:Q}; }
-function geoDe(Q,r){ return {B:r.F.G.B,tb:Q.tb,pt:Q.pt,bv:Q.bv,th:Q.th,hd:Q.hd||0}; }
+function geoDe(Q,r){ return {B:r.F.G.B,tb:Q.tb,pt:Q.pt,bv:Q.bv,th:Q.th,hd:Q.hd||0,capas:Q.capas||null,bTop:Q.bTop}; }
 /* Redimensionamiento por etapas, buscando siempre la sección con menos concreto que cumpla todo
    (estático, sísmico si tiene solución, y estabilidad global por Bishop en los primeros candidatos):
    1) «hoja»: B/H de 0,50 a 0,70 (en gravedad k de 0,12 a 0,17) con dentellón de 0 a 1,2 m;
    2) «puntera»: igual, alargando la puntera hasta 1,5 m más de lo que da la hoja;
    3) «fuera»: B/H de 0,71 a 1,00 con puntera y dentellón. opt.etapas reemplaza la malla (pruebas). */
+var ETAPAS_GAV=[{id:'hoja',kB:[50,70,5],pa:[0,0,1],hd:[0,0,1]},{id:'fuera',kB:[75,150,5],pa:[0,0,1],hd:[0,0,1]}];
 var ETAPAS=[{id:'hoja',kB:[50,70,1],pa:[0,0,1],hd:[0,12,1]},{id:'puntera',kB:[50,70,1],pa:[1,15,1],hd:[0,12,1]},{id:'fuera',kB:[71,100,1],pa:[0,15,1],hd:[0,12,1]}];
 function optimizar(P,opt){
-  opt=opt||{}; var etapas=opt.etapas||ETAPAS, vol=P.tipo==='voladizo', dk=0.005, maxT=opt.intentos||12;
-  var ks=[]; if(vol||P.tFijo>0) ks=[P.k]; else for(var kk=0;0.12+kk*dk<=0.1700001;kk++) ks.push(+(0.12+kk*dk).toFixed(3));
+  opt=opt||{}; var gav=P.tipo==='gaviones', etapas=opt.etapas||(gav?ETAPAS_GAV:ETAPAS), vol=P.tipo==='voladizo', dk=0.005, maxT=opt.intentos||12;
+  var ks=[]; if(vol||P.tFijo>0||gav) ks=[P.k]; else for(var kk=0;0.12+kk*dk<=0.1700001;kk++) ks.push(+(0.12+kk*dk).toFixed(3));
   function buscar(m){
     var cands=[];
     for(var kB=m.kB[0];kB<=m.kB[1];kB+=m.kB[2]) for(var i=0;i<ks.length;i++) for(var pa=m.pa[0];pa<=m.pa[1];pa+=m.pa[2]) for(var hd=m.hd[0];hd<=m.hd[1];hd+=m.hd[2]){
       var T={}; for(var q in P) T[q]=P[q]; T.kB=kB/100; T.k=ks[i]; T.pa=pa/10; T.hd=hd/10;
       var ev=evaluar(T); if(!ev.ok) continue;
-      cands.push({A:ev.r.F.Wc/P.gc,kB:T.kB,k:T.k,pa:T.pa,hd:T.hd,B:ev.r.F.G.B});
+      cands.push({A:ev.r.F.Wc/(gav?ev.Q.gG:P.gc),kB:T.kB,k:T.k,pa:T.pa,hd:T.hd,B:ev.r.F.G.B});
     }
     cands.sort(function(a,b){return a.A-b.A||a.kB-b.kB;});
     var sol=null, tries=0;
@@ -2753,7 +2805,7 @@ function optimizar(P,opt){
   var ex=null;
   if(sol){
     var one=[];
-    [['hd','Dentellón h_d'],['pa','Puntera adicional'],['kB','Ancho B/H'],['k','Espesor k·H']].forEach(function(d){
+    (gav?[['kB','Ancho B/H']]:[['hd','Dentellón h_d'],['pa','Puntera adicional'],['kB','Ancho B/H'],['k','Espesor k·H']]).forEach(function(d){
       var de=P[d[0]]||0; if(Math.abs(sol.c[d[0]]-de)<1e-9) return; var T3={}; for(var q3 in P) T3[q3]=P[q3]; T3[d[0]]=sol.c[d[0]];
       var Q3=conGeo(T3), r3=resolver(entrada(Q3)); one.push({p:d[0],nom:d[1],de:de,a:sol.c[d[0]],x:{r:r3,geo:geoDe(Q3,r3)}}); });
     var Qb=conGeo(P), rb=resolver(entrada(Qb)); ex={base:{r:rb,geo:geoDe(Qb,rb)},one:one};
@@ -2762,7 +2814,7 @@ function optimizar(P,opt){
   return {n:cands.length,sol:sol,etapa:etapa,sinD:sinD,ex:ex,sisInv:!!r0.sis.invalido,motivo:r0.sis.motivo||null};
 }
 return {D2R:D2R,polyProps:polyProps,kaRankine:kaRankine,kaeMO:kaeMO,geom:geom,fuerzas:fuerzas,pasivo:pasivo,caso:caso,capacidad:capacidad,
-  servicio:servicio,globalBishop:globalBishop,resolver:resolver,r2:r2,cm:cm,derivar:derivar,conGeo:conGeo,esFino:esFino,entrada:entrada,validar:validar,
+  servicio:servicio,internos:internos,globalBishop:globalBishop,ETAPAS_GAV:ETAPAS_GAV,resolver:resolver,r2:r2,cm:cm,derivar:derivar,conGeo:conGeo,esFino:esFino,entrada:entrada,validar:validar,
   MIN:MIN,ETAPAS:ETAPAS,cumpleEstatico:cumpleEstatico,cumpleSismico:cumpleSismico,evaluar:evaluar,optimizar:optimizar};
 })();
 if(typeof module!=="undefined")module.exports=MUR;
@@ -5570,7 +5622,7 @@ var resolver=MUR.resolver, globalBishop=MUR.globalBishop;
 var DEF={tipo:'voladizo',H:4,Df:1,kB:0.7,k:0.125,al:20,
   gR:15,phR:24,cR:0,q:0,
   gF:14,cF:15,phF:25,su:50,Es:15,Hc:0,Cc:0.25,Cs:0.02,e0:1.1,sc:150,
-  gc:24,fdes:0.7,amax:0.25,fk:0.8,delta:0,lim:15,modo:'su',suelo:'M',sueloR:'G',pa:0,hd:0,tFijo:0,cv6:1,dren:2,rep:0,su2:50,g2:14,Es2:15,ca:0,muF:0.3,fAb:0,incl:true,redond:true,qPeso:false,pasivo:false,agua:false,hw:2,gsR:20,circ:true,vista:'est'};
+  gc:24,fdes:0.7,amax:0.25,fk:0.8,delta:0,lim:15,modo:'su',suelo:'M',sueloR:'G',pa:0,hd:0,tFijo:0,cv6:1,dren:2,rep:0,su2:50,g2:14,Es2:15,ca:0,muF:0.3,fAb:0,incl:true,redond:true,qPeso:false,pasivo:false,agua:false,hw:2,gsR:20,circ:true,vista:'est',hcG:1,bTop:1,gpG:25,porG:0.3,escG:'frente'};
 /* ejercicio tipo parcial (28 nov 2026): geometría de la Fig. 19 (0,10·H); cumple los 5 chequeos estáticos y sísmicos; sin agua ni sobrecarga */
 var EJ={tipo:'voladizo',H:4,Df:1,kB:0.7,k:0.125,pa:0,hd:0,al:0,gR:18,phR:32,cR:0,q:0,gF:19,cF:0,phF:36,su:50,Es:40,Hc:0,Cc:0.25,Cs:0.02,e0:0.7,sc:150,
   gc:24,fdes:0.7,amax:0.25,fk:0.8,delta:0,lim:15,modo:'cf',suelo:'S',sueloR:'S',incl:true,redond:true,qPeso:false,pasivo:false,agua:false,hw:2,gsR:20,tFijo:0,cv6:1,dren:2};
@@ -5586,7 +5638,7 @@ function r2(v){return Math.round(v*100)/100;}
 
 /* ---------- parámetros iniciales (lo único que se edita) ---------- */
 var GROUPS=[
- {id:'muro',t:'Muro',f:[['H','Altura H','m',2],['Df','Desplante D_f','m',2],['tFijo','Espesor por criterio propio','m',2],['hd','Dentellón h_d (opcional)','m',2],['pa','Puntera adicional','m',2]],custom:'muro'},
+ {id:'muro',t:'Muro',f:[['H','Altura H','m',2],['Df','Desplante D_f','m',2],['tFijo','Espesor por criterio propio','m',2],['hd','Dentellón h_d (opcional)','m',2],['pa','Puntera adicional','m',2],['hcG','Altura de cada hilada de gavión','m',2],['bTop','Ancho de la hilada superior','m',2],['gpG','γ de la piedra','kN/m³',1],['porG','Porosidad n del gavión','',2]],custom:'muro'},
  {id:'relleno',t:'Relleno detrás del muro',f:[['gR','γ','kN/m³',1],['phR','φ′','°',1],['cR','c′','kPa',1],['q','Sobrecarga q (casa, vía, bodega…)','kPa',1],['gsR','γsat bajo el agua','kN/m³',1],['hw','Altura del agua h_w sobre la base','m',2]],
    note:'El talud α se cambia en el dibujo. El agua (N.F.) se activa en «Opciones».'},
  {id:'fund',t:'Suelo de fundación',f:[['gF','γ','kN/m³',1],['phF','φ′','°',1],['cF','c′','kPa',1],['su','Su','kPa',1],['Es','Es','MPa',1],['Hc','Espesor compresible (0 = 2B, bulbo de esfuerzos)','m',1],['Cc','Cc','',3],['Cs','Cs','',3],['e0','e₀','',2],['sc','σ′c','kPa',0],['cv6','Cv (×10⁻⁶ m²/s)','',2],['dren','Caras de drenaje (1 o 2)','',0],['rep','Reemplazo sobre suelo fino (espesor, 0 = sin reemplazo)','m',2],['su2','Su del suelo fino bajo el reemplazo','kPa',1],['g2','γ del suelo fino bajo el reemplazo','kN/m³',1],['Es2','Es del suelo fino bajo el reemplazo','MPa',1],['ca','C_α (secundaria, relación de vacíos; 0 = 0,032·Cc, Tabla 18)','',4],['muF','μ (Poisson) del suelo bajo la base','',2],['fAb','f del ábaco Fig. 8 (Δσ/q; 0 = exacto)','',3]],custom:'modo'},
@@ -5613,6 +5665,7 @@ function buildInputs(){
       if(g.custom==='muro'){
         h+='<div class="f wide"><label for="kB-r">Ancho de la base B/H <b id="kB-v"></b></label><input type="range" id="kB-r" min="0.5" max="0.7" step="0.01"><span class="hint" id="kB-h">Fig. 19: de 0,50 a 0,70·H, a criterio propio.</span></div>';
         h+='<div class="f wide" id="esp-w"><label>Losa, puntera y vástago</label><div class="seg" id="esp"><button data-e="fig">0,10·H (Fig. 19)</button><button data-e="prop">Criterio propio</button></div></div>';
+        h+='<div class="f wide" id="esc-w"><label>Escalones de los gaviones</label><div class="seg" id="escG"><button data-v="frente">Al frente (cara posterior vertical)</button><button data-v="atras">Atrás (cara frontal vertical)</button></div><span class="hint" id="gG-h"></span></div>';
         h+='<div class="f wide" id="k-w"><label for="k-r">Losa y puntera k·H <b id="k-v"></b></label><input type="range" id="k-r" min="0.12" max="0.17" step="0.005"><span class="hint">Fig. 19 (gravedad): de 0,12 a 0,17·H.</span></div>';
       }
       h+='</div>';
@@ -5636,6 +5689,7 @@ function buildInputs(){
   $('kB-r').addEventListener('input',function(e){S.kB=num(e.target.value);update();});
   ROOT.querySelectorAll('#esp button').forEach(function(b){b.addEventListener('click',function(){ S.tFijo=(b.dataset.e==='fig')?0:(S.tFijo>0?S.tFijo:r2(0.10*S.H)); update(); });});
   $('k-r').addEventListener('input',function(e){S.k=num(e.target.value);update();});
+  ROOT.querySelectorAll('#escG button').forEach(function(b){b.addEventListener('click',function(){S.escG=b.dataset.v;update();});});
   $('al-r').addEventListener('input',function(e){S.al=num(e.target.value);update();});
 }
 function syncInputs(){
@@ -5666,17 +5720,35 @@ function syncInputs(){
   ROOT.querySelectorAll('#esp button').forEach(function(b){b.setAttribute('aria-pressed',String((b.dataset.e==='prop')===(S.tFijo>0)));});
   $('fw-tFijo').style.display=(S.tFijo>0)?'':'none'; $('fw-pa').style.display=(S.pa>0)?'':'none';
   $('al-r').value=S.al; $('al-o').textContent=fmt(S.al,1)+'°';
+  var gav=S.tipo==='gaviones';
+  ['hcG','bTop','gpG','porG'].forEach(function(id){ $('fw-'+id).style.display=gav?'':'none'; });
+  $('esc-w').style.display=gav?'':'none';
+  if(gav){ ['fw-tFijo','fw-hd','fw-pa','esp-w','k-w'].forEach(function(id){ $(id).style.display='none'; });
+    ROOT.querySelectorAll('#escG button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.v===S.escG?'true':'false');});
+    $('gG-h').textContent='γ_g = γ_piedra·(1 − n) = '+fmt(S.gpG,1)+'·(1 − '+fmt(S.porG,2)+') = '+fmt(S.gpG*(1-S.porG),2)+' kN/m³. Anchos en módulos de 0,5 m.';
+    $('kB-v').textContent='= '+fmt(S.kB,2)+' → B = '+fmt(S.capas?S.capas[0].x1-S.capas[0].x0:S.kB*S.H)+' m (módulos de 0,5 m)';
+  } else $('fw-hd').style.display='';
   ROOT.querySelectorAll('.vsel button').forEach(function(b){b.setAttribute('aria-pressed',b.dataset.v===S.vista?'true':'false');});
 }
 
 /* ---------- geometría calculada a partir de H, B/H y k ---------- */
 function deriv(){ var o=MUR.derivar(S); for(var kd in o) S[kd]=o[kd]; }
 function geomUI(){
+  if(S.tipo==='gaviones'){ var c0=S.capas[0],ct=S.capas[S.capas.length-1]; return {B:c0.x1-c0.x0,hs:S.H-S.tb,xft:ct.x0,xbt:ct.x1,bat:0}; }
   var B=S.pt+S.bv+S.th,hs=S.H-S.tb,xft,xbt;
   if(S.tipo==='voladizo'){xbt=S.pt+S.bv;xft=xbt-S.bc;} else {xft=S.pt+S.nf*hs;xbt=xft+S.bc;}
   return {B:B,hs:hs,xft:xft,xbt:xbt,bat:hs>0?(xft-S.pt)/hs:0};
 }
 function buildGeo(){
+  if(S.tipo==='gaviones'){ var Gg=geomUI(),Hg=S.H, hh='<thead><tr><th>Dimensión</th><th>Valor</th><th>Fig. 19</th><th></th></tr></thead><tbody>';
+    var okB=Gg.B>=0.5*Hg-1e-6&&Gg.B<=0.7*Hg+0.5;
+    hh+='<tr><td><b>Ancho de la base B</b></td><td class="n"><b>'+fmt(Gg.B)+'</b></td><td>0,50–0,70·H = '+fmt(0.5*Hg)+'–'+fmt(0.7*Hg)+' (módulos de 0,5)</td><td><span class="tag '+(okB?'ok':'warn')+'">'+(okB?'✓':'fuera')+'</span></td></tr>';
+    hh+='<tr><td>Hiladas</td><td class="n">'+S.nG+' × '+fmt(S.hcEff)+' m</td><td>escalonado</td><td></td></tr>';
+    S.capas.forEach(function(c,i){ hh+='<tr><td>Hilada '+(i+1)+(i===0?' (base)':i===S.capas.length-1?' (corona)':'')+'</td><td class="n">'+fmt(c.x1-c.x0)+'</td><td>x = '+fmt(c.x0)+' a '+fmt(c.x1)+'</td><td></td></tr>'; });
+    hh+='<tr><td>γ del gavión</td><td class="n">'+fmt(S.gG,2)+'</td><td>kN/m³</td><td></td></tr></tbody>';
+    $('geo').innerHTML=hh;
+    $('geo-note').textContent='Predimensionamiento con la Fig. 19 (gaviones, abajo): base de 0,5 a 0,7·H, escalonado. Hiladas de '+fmt(S.hcEff)+' m, corona de '+fmt(Gg.xbt-Gg.xft)+' m y escalones '+(S.escG==='atras'?'atrás (cara frontal vertical; el relleno llena los escalones y su peso estabiliza).':'al frente (cara posterior vertical contra el relleno).');
+    return; }
   var G=geomUI(),H=S.H,vol=S.tipo==='voladizo',prop=S.tFijo>0;
   function st(v,lo,hi){ var ok=v>=lo-1e-6&&(hi===undefined||v<=hi+1e-6); return '<span class="tag '+(ok?'ok':'warn')+'">'+(ok?'✓':'fuera')+'</span>'; }
   var rT=vol?{lo:0.10*H,hi:0.10*H,t:'0,10·H = '+fmt(0.10*H)}:{lo:0.12*H,hi:0.17*H,t:'0,12–0,17·H'};
@@ -5787,10 +5859,12 @@ function render(){
     ['q','3. Capacidad de carga','FS = q_u/q_máx ≥ 3,0 / 1,5',chip(E.okQ,'FS '+fmt(E.FSq,2)),inv?chip(null,'sin solución'):chip(Z.okQ,'FS '+fmt(Z.FSq,2)),st.q],
     ['s','4. Asentamiento','δ_t ≤ '+fmt(S.lim,0)+' cm',chip(E.okS,fmt(E.dt,2)+' cm'),chip(null,'no aplica'),st.s],
     ['g','5. Estabilidad global','Bishop · FS ≥ 1,5 / 1,05',E.gl===null?chip(null,'calculando…'):chip(E.okG,'FS '+fmt(E.gl,2)),inv?chip(null,'sin solución'):(Z.gl===null?chip(null,'calculando…'):chip(Z.okG,'FS '+fmt(Z.gl,2))),st.g]];
+  if(R.est.int){ var IN=R.est.int;
+    rows.splice(1,0,['i','1b. Entre hiladas (gaviones)','FS_v ≥ 3,0 · e ≤ b/6 · FS_d ≥ 1,6 en cada junta',chip(IN.juntas.length?IN.ok:null,IN.juntas.length?(IN.ok?'todas cumplen':'falla alguna'):'una hilada'),chip(null,'no aplica'),st.i]); }
   var h='<div class="t5"><div class="t5h"><span>Chequeo</span><span>Estático</span><span>Sísmico</span></div>';
   rows.forEach(function(d){
     h+='<details class="fila" data-k="f'+d[0]+'"><summary><span class="n5">'+d[1]+'<small>'+d[2]+'</small></span>'+d[3]+d[4]+'</summary>'+
-       '<div class="cases">'+caseHTML(d[0],'est',k,C)+caseHTML(d[0],'sis',k,C)+'</div>'+
+       (d[0]==='i'?'':'<div class="cases">'+caseHTML(d[0],'est',k,C)+caseHTML(d[0],'sis',k,C)+'</div>')+
        '<details class="stp" data-k="'+d[0]+'"><summary>Paso a paso ('+(S.vista==='sis'?'sísmico':'estático')+')</summary>'+d[5]+'</details></details>';
   });
   h+='</div>';
@@ -5808,10 +5882,11 @@ $('chks').addEventListener('toggle',function(ev){ var t=ev.target; if(t&&t.class
 
 /* ---------- redimensionamiento automático (como un programa de diseño de muros) ---------- */
 var PROP=null;
-function firma(){ var o={}; for(var kk in S){ if(['kB','k','pa','hd','vista','bc','tb','pt','bv','th','nf'].indexOf(kk)<0) o[kk]=S[kk]; } return JSON.stringify(o); }
+function firma(){ var o={}; for(var kk in S){ if(['kB','k','pa','hd','vista','bc','tb','pt','bv','th','nf','capas','nG','hcEff','gG'].indexOf(kk)<0) o[kk]=S[kk]; } return JSON.stringify(o); }
 function optimizar(){ var P=JSON.parse(JSON.stringify(S)); var o=MUR.optimizar(P); o.sig=firma(); PROP=o; }
 function listaFallas(k){
   var f=[], e=k.est, z=k.sis;
+  if(R&&R.est.int&&!R.est.int.ok) f.push('chequeo entre hiladas');
   if(!e.okV) f.push('volteo'); if(!e.okE) f.push('excentricidad'); if(!e.okD) f.push('deslizamiento'); if(!e.okQ) f.push('capacidad de carga'); if(!e.okS) f.push('asentamiento'); if(e.okG===false) f.push('estabilidad global');
   if(z.inval) f.push('sismo (Mononobe-Okabe sin solución)');
   else { if(!z.okV) f.push('volteo sísmico'); if(!z.okE) f.push('excentricidad sísmica'); if(!z.okD) f.push('deslizamiento sísmico'); if(!z.okQ) f.push('q_u sísmico'); if(z.okG===false) f.push('global sísmica'); }
@@ -5828,7 +5903,8 @@ function renderRedis(k){
   } else {
     var P=PROP.sol, g=P.geo, r=P.r, e=r.est, z=r.sis;
     function row(n,a,b){ return '<tr><td>'+n+'</td><td class="n">'+a+'</td><td class="n"><b>'+b+'</b></td></tr>'; }
-    h+='<table><thead><tr><th>Dimensión (m)</th><th>Actual</th><th>Propuesta</th></tr></thead><tbody>'+
+    if(S.tipo==='gaviones') h+='<table><thead><tr><th>Dimensión (m)</th><th>Actual</th><th>Propuesta</th></tr></thead><tbody>'+row('Ancho de la base B',fmt(S.capas[0].x1-S.capas[0].x0),fmt(g.B)+' ('+fmt(P.c.kB,2)+'·H)')+row('Anchos por hilada',S.capas.map(function(c){return fmt(c.x1-c.x0);}).join(' / '),g.capas.map(function(c){return fmt(c.x1-c.x0);}).join(' / '))+'</tbody></table>';
+    else h+='<table><thead><tr><th>Dimensión (m)</th><th>Actual</th><th>Propuesta</th></tr></thead><tbody>'+
       row('Ancho B',fmt(S.pt+S.bv+S.th),fmt(g.B)+' ('+fmt(P.c.kB,2)+'·H)')+row('Espesor de base t',fmt(S.tb),fmt(g.tb))+row('Puntera',fmt(S.pt),fmt(g.pt))+
       row('Vástago en la base',fmt(S.bv),fmt(g.bv))+row('Talón',fmt(S.th),fmt(g.th))+row('Dentellón h_d',fmt(S.hd),fmt(g.hd))+'</tbody></table>';
     h+='<table><thead><tr><th>Chequeo (propuesta)</th><th>Estático</th><th>Sísmico</th></tr></thead><tbody>'+
@@ -5906,24 +5982,31 @@ function dibujo(){
   function P(a){return a.map(function(p){return X(p[0]).toFixed(1)+','+Y(p[1]).toFixed(1);}).join(' ');}
   var Wd=(xmax-xmin)*sc, Ht=(ymax-ymin)*sc, ysurfEnd=H+(xmax-G.xbt)*ta;
   DR={xmax:xmax,xmin:xmin,ymax:ymax,sc:sc,Wd:Wd,Ht:Ht,xbt:G.xbt,H:H,xh:xmax-0.7};
-  function xf(y){return S.pt+(G.xft-S.pt)*(y-tb)/(H-tb);}
+  var gav=S.tipo==='gaviones';
+  function xf(y){ if(gav){ for(var i=0;i<S.capas.length;i++){ var c=S.capas[i]; if(y>=c.y0-1e-9&&y<=c.y1+1e-9) return c.x0; } return G.xft; } return S.pt+(G.xft-S.pt)*(y-tb)/(H-tb);}
   var vb=vbOf(Wd,Ht); DR.vb=vb;
   var s='<svg viewBox="'+vb.x.toFixed(1)+' '+vb.y.toFixed(1)+' '+vb.w.toFixed(1)+' '+vb.h.toFixed(1)+'" role="img" aria-label="Sección del muro con relleno, fuerzas y presiones bajo la base" font-family="IBM Plex Sans, sans-serif" font-size="13">';
   s+='<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="context-stroke"/></marker>'+
-     '<pattern id="hat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="var(--found-line)" stroke-width="1" opacity=".55"/></pattern></defs>';
+     '<pattern id="hat" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="var(--found-line)" stroke-width="1" opacity=".55"/></pattern>'+
+     '<pattern id="gavp" width="22" height="18" patternUnits="userSpaceOnUse"><rect width="22" height="18" fill="var(--conc)"/><ellipse cx="6" cy="5" rx="5" ry="3.6" fill="none" stroke="var(--conc-line)" stroke-width=".9" opacity=".7"/><ellipse cx="16" cy="11" rx="5.5" ry="4" fill="none" stroke="var(--conc-line)" stroke-width=".9" opacity=".7"/><ellipse cx="5" cy="14" rx="3.5" ry="2.6" fill="none" stroke="var(--conc-line)" stroke-width=".9" opacity=".6"/><path d="M0 0 L22 18 M22 0 L0 18" stroke="var(--conc-line)" stroke-width=".4" opacity=".35"/></pattern></defs>';
   s+='<rect x="0" y="'+Y(0).toFixed(1)+'" width="'+Wd.toFixed(0)+'" height="'+((0-ymin)*sc).toFixed(1)+'" fill="var(--found)"/><rect x="0" y="'+Y(0).toFixed(1)+'" width="'+Wd.toFixed(0)+'" height="'+((0-ymin)*sc).toFixed(1)+'" fill="url(#hat)"/>';
   var front;
-  if(S.Df<=tb) front=[[xmin,0],[0,0],[0,S.Df],[xmin,S.Df]];
+  if(gav){ front=[[xmin,0],[0,0]]; S.capas.forEach(function(c){ if(c.y0<S.Df){ front.push([c.x0,c.y0]); front.push([c.x0,Math.min(c.y1,S.Df)]); } }); front.push([xmin,Math.min(S.Df,H)]); }
+  else if(S.Df<=tb) front=[[xmin,0],[0,0],[0,S.Df],[xmin,S.Df]];
   else if(S.Df<=H) front=[[xmin,0],[0,0],[0,tb],[S.pt,tb],[xf(S.Df),S.Df],[xmin,S.Df]];
   else front=[[xmin,0],[0,0],[0,tb],[S.pt,tb],[G.xft,H],[xmin,H]];
   s+='<polygon points="'+P(front)+'" fill="var(--found)" opacity=".9"/>';
-  s+='<polygon points="'+P([[S.pt+S.bv,tb],[B,tb],[B,0],[xmax,0],[xmax,ysurfEnd],[G.xbt,H]])+'" fill="var(--soil)"/>';
+  if(gav){ var bk=[[B,0],[xmax,0],[xmax,ysurfEnd],[G.xbt,H]]; for(var ci=S.capas.length-1;ci>=0;ci--){ bk.push([S.capas[ci].x1,S.capas[ci].y1]); bk.push([S.capas[ci].x1,S.capas[ci].y0]); } s+='<polygon points="'+P(bk)+'" fill="var(--soil)"/>'; }
+  else s+='<polygon points="'+P([[S.pt+S.bv,tb],[B,tb],[B,0],[xmax,0],[xmax,ysurfEnd],[G.xbt,H]])+'" fill="var(--soil)"/>';
   if(S.hd>0){ s+='<polygon points="'+P([[S.pt,0],[S.pt+S.bv,0],[S.pt+S.bv,-S.hd],[S.pt,-S.hd]])+'" fill="var(--conc)" stroke="var(--conc-line)" stroke-width="1.6"/>'; s+='<text x="'+(X(S.pt)-6)+'" y="'+(Y(-S.hd)+14)+'" text-anchor="end" fill="var(--ink)" font-size="12">dentellón '+fmt(S.hd)+' m</text>'; }
-  s+='<polygon points="'+P([[0,0],[B,0],[B,tb],[S.pt+S.bv,tb],[G.xbt,H],[G.xft,H],[S.pt,tb],[0,tb]])+'" fill="var(--conc)" stroke="var(--conc-line)" stroke-width="1.6"/>';
+  if(gav){ S.capas.forEach(function(c,i){ var nb=Math.max(1,Math.round((c.x1-c.x0)/1));
+      s+='<rect x="'+X(c.x0).toFixed(1)+'" y="'+Y(c.y1).toFixed(1)+'" width="'+((c.x1-c.x0)*sc).toFixed(1)+'" height="'+((c.y1-c.y0)*sc).toFixed(1)+'" fill="url(#gavp)" stroke="var(--conc-line)" stroke-width="1.6"/>';
+      for(var kq=1;kq<nb;kq++){ var xx=c.x0+(c.x1-c.x0)*kq/nb; s+='<line x1="'+X(xx).toFixed(1)+'" x2="'+X(xx).toFixed(1)+'" y1="'+Y(c.y0).toFixed(1)+'" y2="'+Y(c.y1).toFixed(1)+'" stroke="var(--conc-line)" stroke-width="0.8" opacity=".6"/>'; } }); }
+  else s+='<polygon points="'+P([[0,0],[B,0],[B,tb],[S.pt+S.bv,tb],[G.xbt,H],[G.xft,H],[S.pt,tb],[0,tb]])+'" fill="var(--conc)" stroke="var(--conc-line)" stroke-width="1.6"/>';
   s+='<polyline points="'+P([[G.xbt,H],[xmax,ysurfEnd]])+'" fill="none" stroke="var(--conc-line)" stroke-width="1.3"/>';
   s+='<polyline points="'+P([[xmin,S.Df],[(S.Df>tb?xf(Math.min(S.Df,H)):0),S.Df]])+'" fill="none" stroke="var(--conc-line)" stroke-width="1.3"/>';
   s+='<line x1="'+X(B)+'" x2="'+X(B)+'" y1="'+Y(tb)+'" y2="'+Y(Hp)+'" stroke="var(--accent)" stroke-width="1.3" stroke-dasharray="6 4"/>';
-  s+='<text x="'+(X(B)+6)+'" y="'+(Y(Hp)-6)+'" fill="var(--accent)" font-size="11.5">plano virtual, H′ = '+fmt(Hp)+'</text>';
+  s+='<text x="'+(X(B)+6)+'" y="'+(Y(Hp)-(gav&&F.hp<0.05?24:6))+'" fill="var(--accent)" font-size="11.5">plano virtual, H′ = '+fmt(Hp)+'</text>';
   // ángulo del talud: referencia horizontal, arco y asa
   var ar=0.9, ax=X(G.xbt), ay=Y(H);
   s+='<line x1="'+ax+'" y1="'+ay+'" x2="'+X(G.xbt+1.6)+'" y2="'+ay+'" stroke="var(--alpha)" stroke-width="1.2" stroke-dasharray="3 3"/>';
@@ -5991,9 +6074,10 @@ function dibujo(){
   s+='<text x="'+X(F.xW)+'" y="'+(Y(H+0.55)-6)+'" text-anchor="middle" fill="var(--ink)" font-size="12.5">W = '+fmt(F.W,1)+' (x = '+fmt(F.xW)+')</text>';
   function hdim(x1,x2,y,label){ var yy=Y(y); return '<line x1="'+X(x1)+'" x2="'+X(x2)+'" y1="'+yy+'" y2="'+yy+'" stroke="var(--muted)" stroke-width="1.2" marker-start="url(#ah)" marker-end="url(#ah)"/><text x="'+((X(x1)+X(x2))/2)+'" y="'+(yy-5)+'" text-anchor="middle" fill="var(--muted)" font-size="12">'+label+'</text>'; }
   function vdim(x,y1,y2,label){ var xx=X(x); return '<line x1="'+xx+'" x2="'+xx+'" y1="'+Y(y1)+'" y2="'+Y(y2)+'" stroke="var(--muted)" stroke-width="1.2" marker-start="url(#ah)" marker-end="url(#ah)"/><text x="'+(xx-5)+'" y="'+((Y(y1)+Y(y2))/2)+'" text-anchor="end" fill="var(--muted)" font-size="12">'+label+'</text>'; }
-  s+=hdim(0,S.pt,-1.3,fmt(S.pt))+hdim(S.pt,S.pt+S.bv,-1.3,fmt(S.bv))+hdim(S.pt+S.bv,B,-1.3,'talón '+fmt(S.th))+hdim(0,B,-1.85,'B = '+fmt(B)+' m = brazo de Eav (desde la puntera)')+'<line x1="'+X(B)+'" x2="'+X(B)+'" y1="'+Y(0)+'" y2="'+Y(-1.85)+'" stroke="var(--muted)" stroke-width="1" stroke-dasharray="2 3"/>';
-  s+=hdim(G.xft,G.xbt,H+0.22,'corona '+fmt(S.bc));
-  s+=vdim(-1.7,0,H,'H = '+fmt(H))+vdim(-1.2,0,S.Df,'D = '+fmt(S.Df))+vdim(-0.6,0,tb,'t = '+fmt(tb));
+  if(gav) s+=hdim(0,B,-1.85,'B = '+fmt(B)+' m (base de gaviones)')+hdim(G.xft,G.xbt,H+0.22,'hilada superior '+fmt(G.xbt-G.xft));
+  else s+=hdim(0,S.pt,-1.3,fmt(S.pt))+hdim(S.pt,S.pt+S.bv,-1.3,fmt(S.bv))+hdim(S.pt+S.bv,B,-1.3,'talón '+fmt(S.th))+hdim(0,B,-1.85,'B = '+fmt(B)+' m = brazo de Eav (desde la puntera)')+'<line x1="'+X(B)+'" x2="'+X(B)+'" y1="'+Y(0)+'" y2="'+Y(-1.85)+'" stroke="var(--muted)" stroke-width="1" stroke-dasharray="2 3"/>';
+  if(!gav) s+=hdim(G.xft,G.xbt,H+0.22,'corona '+fmt(S.bc));
+  s+=vdim(-1.7,0,H,'H = '+fmt(H))+vdim(-1.2,0,S.Df,'D = '+fmt(S.Df))+vdim(-0.6,0,tb,(gav?'h = ':'t = ')+fmt(tb));
   s+='</svg>';
   s+='<div class="legend"><span><i style="border-color:var(--bad)"></i>Prisma de empuje activo, Ea y componentes (brazos acotados)</span><span><i style="border-color:var(--accent)"></i>Presión bajo la base y plano virtual</span>'+(S.circ?'<span><i style="border-color:var(--alpha);border-top-style:dashed"></i>Círculo crítico</span>':'')+'<span>Vista: '+(S.vista==='sis'&&!R.sis.invalido?'sísmico D+L+E':'estático D+L')+'</span></div>';
   return s;
@@ -6124,6 +6208,11 @@ function pasos(k){
   if(KK.m.e) h+='<div class="reason">'+KK.m.e+'</div>';
   /* Paso 4 */
   sec.v=sec.f+h; h='<h4>Deslizamiento</h4>';
+  if(R.est.int){ var IT=R.est.int, ih='<h4>Chequeos entre hiladas (gaviones)</h4><p class="note">En cada junta se toma lo que está encima: hiladas superiores (y el relleno sobre los escalones si van atrás), con el empuje de Rankine sobre el plano virtual x = B desde la junta hasta la superficie (H_j). Momentos respecto al borde frontal de la hilada de la junta. Deslizamiento entre hiladas con φ* = 25·γ_g − 10 (γ_g en t/m³), criterio de Maccaferri, que <b>no está en la guía</b>: φ* = 25·'+fmt(S.gG/9.81,3)+' − 10 = '+fmt(IT.phis,1)+'°.</p>';
+    ih+=EQ(V('E','ah,j'),EQL,fr(mn('1'),mn('2'))+V('K','a')+mi('γ')+sp(V('H','j'),mn('2'))+FN('cos')+mi('α'),mo(','),mt('   '),V('FS','v,j'),EQL,fr(mo('Σ')+V('M','est,j'),V('E','ah,j')+DOT+V('H','j')+mo('/')+mn('3')),mo(','),mt('   '),V('FS','d,j'),EQL,fr(V('N','j')+FN('tan')+mi('φ*'),V('E','ah,j')));
+    ih+='<div class="scroll"><table class="tbl"><thead><tr><th>Junta</th><th>y (m)</th><th>b (m)</th><th>H_j</th><th>N</th><th>E_ah</th><th>M_est</th><th>M_des</th><th>FS_v</th><th>e (≤ b/6)</th><th>FS_d</th><th></th></tr></thead><tbody>';
+    IT.juntas.forEach(function(o){ ih+='<tr><td>'+o.j+'–'+(o.j+1)+'</td><td>'+fmt(o.y)+'</td><td>'+fmt(o.b)+'</td><td>'+fmt(o.Hj)+'</td><td>'+fmt(o.N,1)+'</td><td>'+fmt(o.Eah,1)+'</td><td>'+fmt(o.Mest,1)+'</td><td>'+fmt(o.Mdes,1)+'</td><td>'+fmt(o.FSv,2)+'</td><td>'+fmt(o.e,3)+' ≤ '+fmt(o.eLim,3)+'</td><td>'+fmt(o.FSd,2)+'</td><td>'+tag(o.ok)+'</td></tr>'; });
+    ih+='</tbody></table></div>'; sec.i=ih; }
   if(S.modo==='su') h+=EQ(V('c','s-m',1),EQL,N(S.fdes,2),DOT,V('S','u'),EQL,N(S.fdes,2),DOT,N(S.su,1),EQL,N(c.cm,2),U('kPa'),mo(','),mt('   '),V('φ','s-m',1),EQL,mn('0'),mt('   (suelo fino, no drenado)'));
   else h+=EQ(V('c','s-m',1),EQL,N(S.fdes,2),DOT,mi('c′'),EQL,N(c.cm,2),U('kPa'),mo(','),V('φ','s-m',1),EQL,N(S.fdes,2),DOT,mi('φ′'),EQL,DEG(c.phm,2));
   h+=EQ(V('F','rd',1),EQL,mi('B'),DOT,V('c','s-m',1),mo('+'),mo('Σ')+V('V'),DOT,FN('tan')+V('φ','s-m',1),EQL,N(B,2),DOT,N(c.cm,2),mo('+'),N(c.SV,2),DOT,FN('tan')+mn(fmt(c.phm,2))+mo('°'),EQL,N(c.Frd,2),U('kN/m'));
@@ -6232,7 +6321,8 @@ function fmtF(x,d){return mn(fmt(x,d));}
 
 /* ---------- tema, tipo de muro y eventos ---------- */
 
-function setTipo(t){ if(S.tipo!==t){ S.k=0.15; S.tFijo=0; S.pa=0; } S.tipo=t; $('tab-gravedad').setAttribute('aria-selected',t==='gravedad'); $('tab-voladizo').setAttribute('aria-selected',t==='voladizo'); update(); }
+function setTipo(t){ if(S.tipo!==t){ S.k=0.15; S.tFijo=0; S.pa=0; if(t==='gaviones'){ S.hd=0; if(S.kB>0.7) S.kB=0.6; } } S.tipo=t; ['gravedad','voladizo','gaviones'].forEach(function(x){ $('tab-'+x).setAttribute('aria-selected',t===x); }); update(); }
+$('tab-gaviones').addEventListener('click',function(){ if(S.tipo!=='gaviones') setTipo('gaviones'); });
 $('tab-gravedad').addEventListener('click',function(){ if(S.tipo!=='gravedad') setTipo('gravedad'); });
 $('tab-voladizo').addEventListener('click',function(){ if(S.tipo!=='voladizo') setTipo('voladizo'); });
 $('btn-tablero').addEventListener('click',function(){ var v=S.vista,c=S.circ; S=JSON.parse(JSON.stringify(DEF)); S.vista=v; S.circ=c; PROP=null; setTipo('voladizo'); });
