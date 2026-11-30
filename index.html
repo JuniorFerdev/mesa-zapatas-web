@@ -22,7 +22,7 @@ addEventListener("DOMContentLoaded",()=>{const ios=/iphone|ipad|ipod/i.test(navi
 if("serviceWorker" in navigator&&/^https?:$/.test(location.protocol))addEventListener("load",()=>navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}));
 /* actualización automática: la app instalada (Mac/iPhone/Android) compara su versión con la publicada.
    Al abrirla, si hay una nueva, se recarga sola una vez (los datos quedan guardados); si llega mientras está abierta, avisa. */
-window.APP_VER="202611300749";
+window.APP_VER="202611300842";
 (function(){if(!/^https?:$/.test(location.protocol))return;
   const ver=()=>fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>j&&j.v).catch(()=>null);
   const recargar=()=>{const f=()=>location.reload();if(navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(g=>g&&g.update()).then(f,f);else f();};
@@ -2572,9 +2572,9 @@ function servicio(inp,F,C){
   }
   R.de=de*100;
   if(!fino){ R.granular=true; R.dt=R.de; return R; }
-  var zm=H1+Hc/2, s0=rp?(rp.gam*Df+f.gamma*H1+rp.gam*Hc/2):f.gamma*(Df+Hc/2), dsig=AS.dsCentro(B,INF,q,zm);
+  var zm=H1+Hc/2, s0=rp?(rp.gam*Df+f.gamma*H1+rp.gam*Hc/2):f.gamma*(Df+Hc/2), dsig=(inp.fAb>0)?q*inp.fAb:AS.dsCentro(B,INF,q,zm);
   var cp=AS.consolidacionCapa(Hc,f.e0,f.Cc,f.Cs,s0,f.sc,dsig);
-  R.z=zm; R.s0=s0; R.dsig=dsig; R.s1=cp.sf; R.caso=cp.caso; R.OCR=f.sc/s0; R.dp=cp.d*100; R.dt=R.de+R.dp;
+  R.z=zm; R.s0=s0; R.dsig=dsig; R.fAb=(inp.fAb>0)?inp.fAb:dsig/q; R.fExacto=AS.dsCentro(B,INF,1,zm); R.abaco=inp.fAb>0; R.s1=cp.sf; R.caso=cp.caso; R.OCR=f.sc/s0; R.dp=cp.d*100; R.dt=R.de+R.dp;
   if(f.cv>0){
     var Hd=Hc/(inp.dren===1?1:2), ta=inp.tServ||20, g=AS.grado(ta*ANIO,f.cv,Hd);
     R.cv=f.cv; R.Hd=Hd; R.tServ=ta; R.Tv=g.Tv; R.U=g.U;
@@ -2696,7 +2696,7 @@ function entrada(P){
     s:{gamma:P.gR,phi:P.phR,c:P.cR,alpha:P.al},
     f:{gamma:P.gF,c:P.cF,phi:P.phF,su:P.su,Es:P.Es,Cc:P.Cc,Cs:P.Cs,e0:P.e0,sc:P.sc,cv:(P.cv6||0)*1e-6,ca:P.ca||0},dren:P.dren===1?1:2,tServ:20,
     agua:P.agua?{hw:P.hw,gsat:P.gsR}:null,
-    gc:P.gc,redond:!!P.redond,q:P.q,qPeso:!!P.qPeso,usaPasivo:!!P.pasivo,fdes:P.fdes,modo:P.modo,muF:P.muF||0.3,granular:!esFino(P.suelo),incl:!!P.incl,Hc:P.Hc,
+    gc:P.gc,redond:!!P.redond,q:P.q,qPeso:!!P.qPeso,usaPasivo:!!P.pasivo,fdes:P.fdes,modo:P.modo,muF:P.muF||0.3,fAb:P.fAb||0,granular:!esFino(P.suelo),incl:!!P.incl,Hc:P.Hc,
     rep:(P.rep>0)?{H1:P.rep,su:P.su2,gam:P.g2,Es:P.Es2}:null,
     sis:{amax:P.amax,kst:P.fk*P.amax,delta:P.delta}};
 }
@@ -5568,7 +5568,7 @@ var resolver=MUR.resolver, globalBishop=MUR.globalBishop;
 var DEF={tipo:'voladizo',H:4,Df:1,kB:0.7,k:0.125,al:20,
   gR:15,phR:24,cR:0,q:0,
   gF:14,cF:15,phF:25,su:50,Es:15,Hc:0,Cc:0.25,Cs:0.02,e0:1.1,sc:150,
-  gc:24,fdes:0.7,amax:0.25,fk:0.8,delta:0,lim:15,modo:'su',suelo:'M',sueloR:'G',pa:0,hd:0,tFijo:0,cv6:1,dren:2,rep:0,su2:50,g2:14,Es2:15,ca:0.002,muF:0.3,incl:true,redond:true,qPeso:false,pasivo:false,agua:false,hw:2,gsR:20,circ:true,vista:'est'};
+  gc:24,fdes:0.7,amax:0.25,fk:0.8,delta:0,lim:15,modo:'su',suelo:'M',sueloR:'G',pa:0,hd:0,tFijo:0,cv6:1,dren:2,rep:0,su2:50,g2:14,Es2:15,ca:0.002,muF:0.3,fAb:0,incl:true,redond:true,qPeso:false,pasivo:false,agua:false,hw:2,gsR:20,circ:true,vista:'est'};
 /* ejercicio tipo parcial (28 nov 2026): geometría de la Fig. 19 (0,10·H); cumple los 5 chequeos estáticos y sísmicos; sin agua ni sobrecarga */
 var EJ={tipo:'voladizo',H:4,Df:1,kB:0.7,k:0.125,pa:0,hd:0,al:0,gR:18,phR:32,cR:0,q:0,gF:19,cF:0,phF:36,su:50,Es:40,Hc:0,Cc:0.25,Cs:0.02,e0:0.7,sc:150,
   gc:24,fdes:0.7,amax:0.25,fk:0.8,delta:0,lim:15,modo:'cf',suelo:'S',sueloR:'S',incl:true,redond:true,qPeso:false,pasivo:false,agua:false,hw:2,gsR:20,tFijo:0,cv6:1,dren:2};
@@ -5587,7 +5587,7 @@ var GROUPS=[
  {id:'muro',t:'Muro',f:[['H','Altura H','m',2],['Df','Desplante D_f','m',2],['tFijo','Espesor por criterio propio','m',2],['hd','Dentellón h_d (opcional)','m',2],['pa','Puntera adicional','m',2]],custom:'muro'},
  {id:'relleno',t:'Relleno detrás del muro',f:[['gR','γ','kN/m³',1],['phR','φ′','°',1],['cR','c′','kPa',1],['q','Sobrecarga q (casa, vía, bodega…)','kPa',1],['gsR','γsat bajo el agua','kN/m³',1],['hw','Altura del agua h_w sobre la base','m',2]],
    note:'El talud α se cambia en el dibujo. El agua (N.F.) se activa en «Opciones».'},
- {id:'fund',t:'Suelo de fundación',f:[['gF','γ','kN/m³',1],['phF','φ′','°',1],['cF','c′','kPa',1],['su','Su','kPa',1],['Es','Es','MPa',1],['Hc','Espesor compresible (0 = 2B, bulbo de esfuerzos)','m',1],['Cc','Cc','',3],['Cs','Cs','',3],['e0','e₀','',2],['sc','σ′c','kPa',0],['cv6','Cv (×10⁻⁶ m²/s)','',2],['dren','Caras de drenaje (1 o 2)','',0],['rep','Reemplazo sobre suelo fino (espesor, 0 = sin reemplazo)','m',2],['su2','Su del suelo fino bajo el reemplazo','kPa',1],['g2','γ del suelo fino bajo el reemplazo','kN/m³',1],['Es2','Es del suelo fino bajo el reemplazo','MPa',1],['ca','c_α (consolidación secundaria, supuesto)','',4],['muF','μ (Poisson) del suelo bajo la base','',2]],custom:'modo'},
+ {id:'fund',t:'Suelo de fundación',f:[['gF','γ','kN/m³',1],['phF','φ′','°',1],['cF','c′','kPa',1],['su','Su','kPa',1],['Es','Es','MPa',1],['Hc','Espesor compresible (0 = 2B, bulbo de esfuerzos)','m',1],['Cc','Cc','',3],['Cs','Cs','',3],['e0','e₀','',2],['sc','σ′c','kPa',0],['cv6','Cv (×10⁻⁶ m²/s)','',2],['dren','Caras de drenaje (1 o 2)','',0],['rep','Reemplazo sobre suelo fino (espesor, 0 = sin reemplazo)','m',2],['su2','Su del suelo fino bajo el reemplazo','kPa',1],['g2','γ del suelo fino bajo el reemplazo','kN/m³',1],['Es2','Es del suelo fino bajo el reemplazo','MPa',1],['ca','c_α (consolidación secundaria, supuesto)','',4],['muF','μ (Poisson) del suelo bajo la base','',2],['fAb','f del ábaco Fig. 8 (Δσ/q; 0 = exacto)','',3]],custom:'modo'},
  {id:'cargas',t:'Concreto y sismo',f:[['gc','γ concreto','kN/m³',1],['fdes','Reducción de c′ y φ′ (deslizamiento)','',2],['amax','a_max (Popayán Aa = 0,25)','g',3],['fk','K_ST / a_max','',2],['delta','δ muro-suelo (Mononobe-Okabe)','°',1]],
    note:'Reducción 0,7 del profe (0,6 a 0,8). K_ST = 0,80·a_max.'},
  {id:'opc',t:'Opciones',f:[],custom:'opc'}
@@ -6195,7 +6195,7 @@ function pasos(k){
   }
   if(sv.granular) h+=EQ(V('δ','p'),EQL,mn('0'),mt('   (suelo granular G o S: no consolida)'));
   else {
-  h+=EQ(mo('Δ')+mi('σ'),EQL,N(sv.dsig,1),U('kPa'),mt('   (Boussinesq, faja, bajo el centro a z = '+fmt(sv.z,2)+' m de la base: centro del estrato fino)'));
+  h+=EQ(mo('Δ')+mi('σ'),EQL,N(sv.dsig,1),U('kPa'),mt(sv.abaco?'   (ábaco Fig. 8 de la guía: f('+'0; z/B = '+fmt(sv.z/sv.B,2)+') = '+fmt(sv.fAb,3)+' → Δσ = q·f; exacto Boussinesq f = '+fmt(sv.fExacto,3)+')':'   (Boussinesq exacto, faja, bajo el centro a z = '+fmt(sv.z,2)+' m de la base: f = '+fmt(sv.fExacto,3)+')'));
   h+=EQ(V('σ′','v0'),EQL,N(sv.s0,1),U('kPa'),mo(','),V('σ′','v0')+mo('+')+mo('Δ')+mi('σ'),EQL,N(sv.s1,1),U('kPa'),mo(sv.s1<=S.sc?'≤':'>'),V('σ′','c'),EQL,N(S.sc,0),U('kPa'));
   var cr=(sv.s1<=S.sc)?V('C','s'):V('C','c');
   h+=EQ(V('δ','p'),EQL,fr(cr,mn('1')+mo('+')+V('e','0')),DOT,V('H','c'),DOT,FN('log')+P(fr(V('σ′','f'),V('σ′','v0'))),EQL,N(sv.dp/100,4),U('m'),EQL,N(sv.dp,2),U('cm'),(sv.s1>S.sc&&sv.s0<S.sc?mt('  (recompresión hasta σ′c y luego compresión virgen)'):''));
