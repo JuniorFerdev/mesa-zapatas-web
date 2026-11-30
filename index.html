@@ -22,7 +22,7 @@ addEventListener("DOMContentLoaded",()=>{const ios=/iphone|ipad|ipod/i.test(navi
 if("serviceWorker" in navigator&&/^https?:$/.test(location.protocol))addEventListener("load",()=>navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}));
 /* actualización automática: la app instalada (Mac/iPhone/Android) compara su versión con la publicada.
    Al abrirla, si hay una nueva, se recarga sola una vez (los datos quedan guardados); si llega mientras está abierta, avisa. */
-window.APP_VER="202611290455";
+window.APP_VER="202611300055";
 (function(){if(!/^https?:$/.test(location.protocol))return;
   const ver=()=>fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null).then(j=>j&&j.v).catch(()=>null);
   const recargar=()=>{const f=()=>location.reload();if(navigator.serviceWorker)navigator.serviceWorker.getRegistration().then(g=>g&&g.update()).then(f,f);else f();};
@@ -1090,7 +1090,7 @@ ol.pasos li.entra{animation:entraPaso .35s ease both}
     <button class="tab" role="tab" id="tab-voladizo" aria-selected="true">Voladizo</button>
     <button class="tab" role="tab" id="tab-gravedad" aria-selected="false">Gravedad</button>
   </div>
-  <div class="pre"><button class="btn sec" id="btn-tablero" type="button">Ejercicio del tablero</button><button class="btn sec" id="btn-tipo" type="button">Ejercicio tipo (parcial)</button></div>
+  <div class="pre"><button class="btn sec" id="btn-tablero" type="button">Ejercicio del tablero</button><button class="btn sec" id="btn-tipo" type="button">Ejercicio tipo (parcial)</button><button class="btn sec" id="btn-fin" type="button">Tablero rediseñado (suelo mejorado)</button></div>
 </div>
 <div class="grid">
   <div>
@@ -2538,30 +2538,49 @@ function capacidad(inp,F,C){
     var qu2=f.c*Nc2*fcd2*ic2+qs*Nq*fqd*iq+0.5*f.gamma*Bp*Ng*ig;
     res.modo='cf';res.Nq=Nq;res.Nc=Nc2;res.Ng=Ng;res.fcd=fcd2;res.fqd=fqd;res.ic=ic2;res.iq=iq;res.ig=ig;res.qu=qu2;
   }
+  if(inp.rep && inp.rep.H1>0){  // reemplazo de espesor H1 sobre un suelo fino: zapata imaginaria (método del parcial), q_u del sistema = min(P_u1, P_u2)/B'
+    var H1=inp.rep.H1, icR=inp.incl?Math.pow(1-th/90,2):1, Bi=Bp+H1, Dfi=Df+H1, kI=(Dfi/Bi<=1)?Dfi/Bi:Math.atan(Dfi/Bi), dcI=1+0.4*kI;
+    var q2i=inp.rep.su*5.14*dcI*icR+inp.rep.gam*Dfi*icR, Pu1=res.qu*Bp, Pu2=q2i*Bi;
+    res.dosCapas=true; res.qu1=res.qu; res.H1=H1; res.Bi=Bi; res.Dfi=Dfi; res.dcI=dcI; res.q2i=q2i; res.Pu1=Pu1; res.Pu2=Pu2; res.gobierna=(Pu2<Pu1)?'imaginaria':'reemplazo';
+    res.qu=Math.min(Pu1,Pu2)/Bp;
+  }
   res.Qu=res.qu*Bp;                       // P_u = q_u · A'  (faja de 1 m)
   res.FSqmax=res.qu/C.qmax;               // criterio del profe: FS = q_u / q_max
   res.FSpu=res.Qu/C.SV;                   // referencia: P_u / ΣV
   res.FS=res.FSqmax;
   return res;
 }
-// ---- Paso 6: servicio (simplificado: 2:1 + 1D; supuestos declarados) ----
+// ---- Paso 6: servicio — con el núcleo de asentamientos de la app (guía §12, págs. 37–45) ----
+// q = ΣV/B (esfuerzo de contacto) y B de la base, faja (L/B = ∞).
+// δ_e: suelo fino → arcilla saturada c₁·c₂ (pág. 41–42); granular → Steinbrenner-Bowles × I_f Fox (pág. 38–40);
+//      reemplazo sobre fino → Steinbrenner en la grava (H = H₁) + c₁·c₂ del fino entre H₁ y H₁ + H_c.
+// δ_p (pág. 44): Δσ de Boussinesq (faja) al centro del estrato fino; δ_s (pág. 45); tiempo con la Tabla 3.
+var AS=(typeof module!=="undefined"&&typeof require!=="undefined")?require("./asentamientos.js"):ASEN;
 function servicio(inp,F,C){
-  var f=inp.f,B=F.G.B,Bp=Math.max(B-2*C.e,0.05),Df=inp.g.Df,Hc=inp.Hc;
-  var qm=C.SV/Bp, qn=Math.max(qm-f.gamma*Df,0);
-  var z=Hc/2, dsig=qn*Bp/(Bp+z);
-  var s0=f.gamma*(Df+z);                 // σ'v0 al centro (sin N.F.)
-  var de=dsig*Hc/(f.Es*1000);            // m
-  var s1=s0+dsig, dp;
-  if(inp.granular){ return {qm:qm,qn:qn,dsig:dsig,s0:s0,s1:s1,de:de*100,dp:0,dt:de*100,Hc:Hc,granular:true}; }
-  if(s1<=f.sc){ dp=f.Cs/(1+f.e0)*Hc*Math.log10(s1/s0); }
-  else if(s0>=f.sc){ dp=f.Cc/(1+f.e0)*Hc*Math.log10(s1/s0); }
-  else { dp=(f.Cs/(1+f.e0)*Hc*Math.log10(f.sc/s0))+(f.Cc/(1+f.e0)*Hc*Math.log10(s1/f.sc)); }
-  var R={qm:qm,qn:qn,dsig:dsig,s0:s0,s1:s1,de:de*100,dp:dp*100,dt:(de+dp)*100,Hc:Hc};
-  if(f.cv>0){ // tiempo de consolidación (Terzaghi): T_v = C_v·t/H_d², H_d = H_c/2 (doble drenaje) o H_c (simple)
-    var ANIO=365*24*3600, Hd=Hc/(inp.dren===1?1:2), tv=function(U){return U<=60?Math.PI/4*Math.pow(U/100,2):1.781-0.933*Math.log10(100-U);};
-    var Uv=function(T){ if(T<=0) return 0; var U=Math.sqrt(4*T/Math.PI)*100; if(U<=60) return U; return Math.min(100,100-Math.pow(10,(1.781-T)/0.933)); };
-    var ta=inp.tServ||20, Tv=f.cv*ta*ANIO/(Hd*Hd), U=Uv(Tv);
-    R.cv=f.cv; R.Hd=Hd; R.t50=tv(50)*Hd*Hd/f.cv/ANIO; R.t90=tv(90)*Hd*Hd/f.cv/ANIO; R.tServ=ta; R.Tv=Tv; R.U=U; R.dpT=dp*100*U/100; R.dtT=(de+dp*U/100)*100;
+  var f=inp.f,B=F.G.B,Df=inp.g.Df,Hc=inp.Hc,INF=Infinity,LL=1000*B,ANIO=365*24*3600;
+  var rp=(inp.rep&&inp.rep.H1>0)?inp.rep:null, H1=rp?rp.H1:0, fino=rp?true:!inp.granular, mu=inp.muF||0.3;
+  var q=C.SV/B, R={q:q,qm:q,B:B,Hc:Hc,H1:H1,mu:mu,ds:0,dp:0}, de;
+  if(rp){
+    var sb=AS.steinbrenner({B:B,L:LL,q:q,Es:f.Es*1000,mu:mu,H:H1,Df:Df,modo:'exacto'});
+    var cA=AS.c1c2(B,INF,H1+Hc,Df), cB=AS.c1c2(B,INF,H1,Df), EsL=rp.Es||f.Es;
+    R.deG=sb.d; R.Is=sb.rects[0].Is; R.If=sb.If; R.c1a=cA.c1; R.c1b=cB.c1; R.c2=cA.c2; R.EsL=EsL;
+    R.deL=cA.c2*q*B/(EsL*1000)*(cA.c1-cB.c1); de=R.deG+R.deL; R.deG*=100; R.deL*=100; R.met='capas';
+  } else if(fino){
+    var cc=AS.c1c2(B,INF,Hc,Df); R.c1=cc.c1; R.c2=cc.c2; R.HB=cc.HB; R.DB=cc.DfB; de=cc.c1*cc.c2*q*B/(f.Es*1000); R.met='arcilla';
+  } else {
+    var s2=AS.steinbrenner({B:B,L:LL,q:q,Es:f.Es*1000,mu:mu,H:Hc,Df:Df,modo:'exacto'}); R.Is=s2.rects[0].Is; R.If=s2.If; de=s2.d; R.met='steinbrenner';
+  }
+  R.de=de*100;
+  if(!fino){ R.granular=true; R.dt=R.de; return R; }
+  var zm=H1+Hc/2, s0=rp?(rp.gam*Df+f.gamma*H1+rp.gam*Hc/2):f.gamma*(Df+Hc/2), dsig=AS.dsCentro(B,INF,q,zm);
+  var cp=AS.consolidacionCapa(Hc,f.e0,f.Cc,f.Cs,s0,f.sc,dsig);
+  R.z=zm; R.s0=s0; R.dsig=dsig; R.s1=cp.sf; R.caso=cp.caso; R.OCR=f.sc/s0; R.dp=cp.d*100; R.dt=R.de+R.dp;
+  if(f.cv>0){
+    var Hd=Hc/(inp.dren===1?1:2), ta=inp.tServ||20, g=AS.grado(ta*ANIO,f.cv,Hd);
+    R.cv=f.cv; R.Hd=Hd; R.tServ=ta; R.Tv=g.Tv; R.U=g.U;
+    R.t50=AS.tiempo(50,f.cv,Hd).t/ANIO; R.t90=AS.tiempo(90,f.cv,Hd).t/ANIO; R.t100=AS.tiempo(100,f.cv,Hd).t/ANIO;
+    R.dpT=R.dp*g.U/100; R.dtT=R.de+R.dpT;
+    if(f.ca>0 && ta>R.t100){ var sc2=AS.secundaria(Hc,f.ca,R.t100,ta-R.t100); R.ca=f.ca; R.dts=ta-R.t100; R.ds=sc2.d*100; R.dt+=R.ds; R.dtT+=R.ds; }
   }
   return R;
 }
@@ -2675,9 +2694,10 @@ function esFino(s){ return s==='M'||s==='C'; }
 function entrada(P){
   return {g:{tipo:P.tipo,H:P.H,bc:P.bc,tb:P.tb,pt:P.pt,bv:P.bv,th:P.th,nf:P.nf,Df:P.Df,hd:P.hd||0},
     s:{gamma:P.gR,phi:P.phR,c:P.cR,alpha:P.al},
-    f:{gamma:P.gF,c:P.cF,phi:P.phF,su:P.su,Es:P.Es,Cc:P.Cc,Cs:P.Cs,e0:P.e0,sc:P.sc,cv:(P.cv6||0)*1e-6},dren:P.dren===1?1:2,tServ:20,
+    f:{gamma:P.gF,c:P.cF,phi:P.phF,su:P.su,Es:P.Es,Cc:P.Cc,Cs:P.Cs,e0:P.e0,sc:P.sc,cv:(P.cv6||0)*1e-6,ca:P.ca||0},dren:P.dren===1?1:2,tServ:20,
     agua:P.agua?{hw:P.hw,gsat:P.gsR}:null,
-    gc:P.gc,redond:!!P.redond,q:P.q,qPeso:!!P.qPeso,usaPasivo:!!P.pasivo,fdes:P.fdes,modo:P.modo,granular:!esFino(P.suelo),incl:!!P.incl,Hc:P.Hc,
+    gc:P.gc,redond:!!P.redond,q:P.q,qPeso:!!P.qPeso,usaPasivo:!!P.pasivo,fdes:P.fdes,modo:P.modo,muF:P.muF||0.3,granular:!esFino(P.suelo),incl:!!P.incl,Hc:P.Hc,
+    rep:(P.rep>0)?{H1:P.rep,su:P.su2,gam:P.g2,Es:P.Es2}:null,
     sis:{amax:P.amax,kst:P.fk*P.amax,delta:P.delta}};
 }
 function validar(P){
@@ -5548,10 +5568,12 @@ var resolver=MUR.resolver, globalBishop=MUR.globalBishop;
 var DEF={tipo:'voladizo',H:4,Df:1,kB:0.7,k:0.125,al:20,
   gR:15,phR:24,cR:0,q:0,
   gF:14,cF:15,phF:25,su:50,Es:15,Hc:4,Cc:0.25,Cs:0.02,e0:1.1,sc:150,
-  gc:24,fdes:0.7,amax:0.25,fk:0.8,delta:0,lim:15,modo:'su',suelo:'M',sueloR:'G',pa:0,hd:0,tFijo:0,cv6:1,dren:2,incl:true,redond:true,qPeso:false,pasivo:false,agua:false,hw:2,gsR:20,circ:true,vista:'est'};
+  gc:24,fdes:0.7,amax:0.25,fk:0.8,delta:0,lim:15,modo:'su',suelo:'M',sueloR:'G',pa:0,hd:0,tFijo:0,cv6:1,dren:2,rep:0,su2:50,g2:14,Es2:15,ca:0.002,muF:0.3,incl:true,redond:true,qPeso:false,pasivo:false,agua:false,hw:2,gsR:20,circ:true,vista:'est'};
 /* ejercicio tipo parcial (28 nov 2026): geometría de la Fig. 19 (0,10·H); cumple los 5 chequeos estáticos y sísmicos; sin agua ni sobrecarga */
 var EJ={tipo:'voladizo',H:4,Df:1,kB:0.7,k:0.125,pa:0,hd:0,al:0,gR:18,phR:32,cR:0,q:0,gF:19,cF:0,phF:36,su:50,Es:40,Hc:4,Cc:0.25,Cs:0.02,e0:0.7,sc:150,
   gc:24,fdes:0.7,amax:0.25,fk:0.8,delta:0,lim:15,modo:'cf',suelo:'S',sueloR:'S',incl:true,redond:true,qPeso:false,pasivo:false,agua:false,hw:2,gsR:20,tFijo:0,cv6:1,dren:2};
+/* tablero rediseñado (29 nov 2026): misma geometría del prediseño (B 2,80, sin dentellón); relleno granular y base sobre 1 m de grava GW de reemplazo (γ 18, φ 38°: supuesto del parcial) de 1,25 m sobre el limo (zapata imaginaria); cumple los 5 estáticos; sin sismo */
+var FIN=JSON.parse(JSON.stringify(DEF)); FIN.gR=18; FIN.phR=32; FIN.sueloR='G'; FIN.modo='cf'; FIN.suelo='G'; FIN.gF=18; FIN.cF=0; FIN.phF=38; FIN.Es=60; FIN.pa=0; FIN.hd=0; FIN.tFijo=0; FIN.rep=1.25; FIN.su2=50; FIN.g2=14; FIN.Es2=15;
 var S=JSON.parse(JSON.stringify(DEF));
 try{var gM=localStorage.getItem('mur.v4'); if(gM){ var o=JSON.parse(gM); for(var kq in DEF) if(o[kq]!==undefined) S[kq]=o[kq]; }}catch(e){}
 function guardar(){ try{localStorage.setItem('mur.v4',JSON.stringify(S));}catch(e){} }
@@ -5565,7 +5587,7 @@ var GROUPS=[
  {id:'muro',t:'Muro',f:[['H','Altura H','m',2],['Df','Desplante D_f','m',2],['tFijo','Espesor por criterio propio','m',2],['hd','Dentellón h_d (opcional)','m',2],['pa','Puntera adicional','m',2]],custom:'muro'},
  {id:'relleno',t:'Relleno detrás del muro',f:[['gR','γ','kN/m³',1],['phR','φ′','°',1],['cR','c′','kPa',1],['q','Sobrecarga q (casa, vía, bodega…)','kPa',1],['gsR','γsat bajo el agua','kN/m³',1],['hw','Altura del agua h_w sobre la base','m',2]],
    note:'El talud α se cambia en el dibujo. El agua (N.F.) se activa en «Opciones».'},
- {id:'fund',t:'Suelo de fundación',f:[['gF','γ','kN/m³',1],['phF','φ′','°',1],['cF','c′','kPa',1],['su','Su','kPa',1],['Es','Es','MPa',1],['Hc','Espesor compresible (supuesto)','m',1],['Cc','Cc','',3],['Cs','Cs','',3],['e0','e₀','',2],['sc','σ′c','kPa',0],['cv6','Cv (×10⁻⁶ m²/s)','',2],['dren','Caras de drenaje (1 o 2)','',0]],custom:'modo'},
+ {id:'fund',t:'Suelo de fundación',f:[['gF','γ','kN/m³',1],['phF','φ′','°',1],['cF','c′','kPa',1],['su','Su','kPa',1],['Es','Es','MPa',1],['Hc','Espesor compresible (supuesto)','m',1],['Cc','Cc','',3],['Cs','Cs','',3],['e0','e₀','',2],['sc','σ′c','kPa',0],['cv6','Cv (×10⁻⁶ m²/s)','',2],['dren','Caras de drenaje (1 o 2)','',0],['rep','Reemplazo sobre suelo fino (espesor, 0 = sin reemplazo)','m',2],['su2','Su del suelo fino bajo el reemplazo','kPa',1],['g2','γ del suelo fino bajo el reemplazo','kN/m³',1],['Es2','Es del suelo fino bajo el reemplazo','MPa',1],['ca','c_α (consolidación secundaria, supuesto)','',4],['muF','μ (Poisson) del suelo bajo la base','',2]],custom:'modo'},
  {id:'cargas',t:'Concreto y sismo',f:[['gc','γ concreto','kN/m³',1],['fdes','Reducción de c′ y φ′ (deslizamiento)','',2],['amax','a_max (Popayán Aa = 0,25)','g',3],['fk','K_ST / a_max','',2],['delta','δ muro-suelo (Mononobe-Okabe)','°',1]],
    note:'Reducción 0,7 del profe (0,6 a 0,8). K_ST = 0,80·a_max.'},
  {id:'opc',t:'Opciones',f:[],custom:'opc'}
@@ -5706,7 +5728,7 @@ function checks(){
   o.est={FSv:e.FSv,okV:e.FSv>=C.est.FSv, e:e.e, okE:e.e<=C.est.eB+1e-9, FSd:e.FSd, okD:e.FSd>=C.est.FSd,
          FSq:e.qu.FS, okQ:e.qu.FS>=C.est.FSq, dt:e.srv.dt, okS:e.srv.dt<=S.lim,
          gl:GLB.est?GLB.est.FS:null, okG:GLB.est?GLB.est.FS>=C.est.glob:null, m:motivos(e,C.est,false)};
-  if(e.srv.dt>S.lim) o.est.m.s='El asentamiento total ('+fmt(e.srv.dt,1)+' cm = '+fmt(e.srv.de,1)+' elástico + '+fmt(e.srv.dp,1)+' consolidación) supera el límite de '+fmt(S.lim,0)+' cm.';
+  if(e.srv.dt>S.lim) o.est.m.s='El asentamiento total ('+fmt(e.srv.dt,1)+' cm = '+fmt(e.srv.de,1)+' elástico + '+fmt(e.srv.dp,1)+' primaria'+(e.srv.ds?' + '+fmt(e.srv.ds,1)+' secundaria':'')+') supera el límite de '+fmt(S.lim,0)+' cm.';
   if(GLB.est && GLB.est.FS<C.est.glob) o.est.m.g='El círculo más débil (radio '+fmt(GLB.est.R,1)+' m) da FS '+fmt(GLB.est.FS,2)+' < '+fmt(C.est.glob,1)+': el momento que desliza el conjunto muro más relleno supera al que resiste el suelo.';
   if(s.invalido){ o.sis={inval:true}; }
   else { o.sis={FSv:s.FSv,okV:s.FSv>=C.sis.FSv, e:s.e, okE:s.e<=C.sis.eB+1e-9, FSd:s.FSd, okD:s.FSd>=C.sis.FSd,
@@ -5738,7 +5760,7 @@ function caseHTML(kind,which,k,CC){
   if(kind==='s'){
     if(sis) return caseBox(ttl,'<span class="tag na">No aplica</span>');
     var sv=c.srv, o5=sv.dt<=S.lim;
-    return caseBox(ttl,EQ(V('δ','t'),EQL,V('δ','e'),mo('+'),V('δ','p'),EQL,N(sv.de,2),mo('+'),N(sv.dp,2),EQL,N(sv.dt,2),U('cm'),mo(o5?'≤':'>'),N(S.lim,0),U('cm'),VERD(o5))+reasonDiv(K.m.s));
+    return caseBox(ttl,EQ(V('δ','t'),EQL,V('δ','e'),mo('+'),V('δ','p'),(sv.ds?mo('+')+V('δ','s'):''),EQL,N(sv.de,2),mo('+'),N(sv.dp,2),(sv.ds?mo('+')+N(sv.ds,2):''),EQL,N(sv.dt,2),U('cm'),mo(o5?'≤':'>'),N(S.lim,0),U('cm'),VERD(o5))+reasonDiv(K.m.s));
   }
   var gl=sis?GLB.sis:GLB.est;
   if(GLB.pend||!gl) return caseBox(ttl,'<span class="note">calculando…</span>');
@@ -6155,27 +6177,41 @@ function pasos(k){
   h+=EQ(V('P','u'),EQL,V('q','u'),DOT,mi('A′'),EQL,V('q','u'),DOT,mi('B′'),DOT,mn('1'),EQL,N(u.qu,1),DOT,N(u.Bp,2),EQL,N(u.Qu,1),U('kN/m'));
   h+=EQ(V('FS','q'),EQL,fr(V('q','u'),V('q','máx')),EQL,fr(N(u.qu,1),N(c.qmax,1)),EQL,N(u.FS,2),mo(u.FS>=C.FSq?'≥':'<'),N(C.FSq,1),VERD(u.FS>=C.FSq),mt('   (referencia: P_u/ΣV = '+fmt(u.FSpu,2)+')'));
   if(KK.m.q) h+='<div class="reason">'+KK.m.q+'</div>';
+  if(u.dosCapas) h+='<p class="note">Reemplazo de '+fmt(u.H1,2)+' m sobre suelo fino (método del parcial, zapata imaginaria): q_u de la grava sola = '+fmt(u.qu1,1)+' kPa → P_u1 = '+fmt(u.Pu1,1)+' kN/m. Sobre el suelo fino: B_i = B′ + H₁ = '+fmt(u.Bi,2)+' m, D_fi = '+fmt(u.Dfi,2)+' m, q_u,i = '+fmt(u.q2i,1)+' kPa → P_u2 = '+fmt(u.Pu2,1)+' kN/m. Gobierna '+(u.gobierna==='imaginaria'?'la zapata imaginaria':'el reemplazo')+': q_u,sist = mín(P_u1, P_u2)/B′ = '+fmt(u.qu,1)+' kPa.</p>';
   h+='<p class="note">Convención del curso (la misma del módulo Capacidad de carga): EGCC con Meyerhof, B′ = B − 2e en el tercer término, profundidad con la B real, FS = q_u/q_máx (criterio del profe); P_u = q_u·A′ queda como referencia. '+(u.modo==='su'?'Limo no drenado: φ = 0 con Su (N_c = 5,14, N_q = 1, N_γ = 0).':'Drenado: c′ y φ′.')+'</p>';
   /* Paso 6 */
   var sv=R.est.srv;
   sec.q=h; h='<h4>Servicio y asentamiento</h4>';
-  h+=EQ(V('q','m'),EQL,fr(mo('Σ')+V('V'),mi('B′')),EQL,N(sv.qm,1),U('kPa'),mo(','),V('q','neta',1),EQL,V('q','m'),mo('−'),mi('γ')+mi('D'),EQL,N(sv.qn,1),U('kPa'));
-  h+=EQ(mo('Δ')+mi('σ'),EQL,fr(V('q','neta',1)+DOT+mi('B′'),mi('B′')+mo('+')+mi('z')),EQL,fr(N(sv.qn,1)+DOT+N(R.est.qu.Bp,2),N(R.est.qu.Bp,2)+mo('+')+N(sv.Hc/2,1)),EQL,N(sv.dsig,1),U('kPa'),mt('  (2:1 al centro del estrato, z = '+fmt(sv.Hc/2,1)+' m)'));
-  h+=EQ(V('δ','e'),EQL,fr(mo('Δ')+mi('σ')+DOT+V('H','c'),V('E','s')),EQL,fr(N(sv.dsig,1)+DOT+N(sv.Hc,1),N(S.Es*1000,0)),EQL,N(sv.de/100,4),U('m'),EQL,N(sv.de,2),U('cm'));
+  h+=EQ(mi('q'),EQL,fr(mo('Σ')+V('V'),mi('B')),EQL,fr(N(R.est.SV,1),N(sv.B,2)),EQL,N(sv.q,1),U('kPa'),mt('   (esfuerzo de contacto; faja, L/B = ∞)'));
+  if(sv.met==='arcilla'){
+    h+=EQ(fr(V('H','c'),mi('B')),EQL,N(sv.HB,2),mo('→'),V('c','1'),EQL,N(sv.c1,3),mo(','),mt('   '),fr(V('D','f'),mi('B')),EQL,N(sv.DB,2),mo('→'),V('c','2'),EQL,N(sv.c2,3),mt('   (pág. 41–42, L/B = ∞)'));
+    h+=EQ(V('δ','e'),EQL,fr(V('c','1')+DOT+V('c','2')+DOT+mi('q')+DOT+mi('B'),V('E','s')),EQL,fr(N(sv.c1,3)+DOT+N(sv.c2,3)+DOT+N(sv.q,1)+DOT+N(sv.B,2),N(S.Es*1000,0)),EQL,N(sv.de,2),U('cm'),mt('   (arcilla saturada, pág. 41)'));
+  } else if(sv.met==='steinbrenner'){
+    h+=EQ(V('δ','e'),EQL,fr(mi('q')+DOT+mn('4')+DOT+fr(mi('B'),mn('2')),V('E','s')),DOT,P(mn('1')+mo('−')+sp(mi('μ'),mn('2'))),DOT,V('I','s')+DOT+V('I','f'),mo(','),mt('  '),V('I','s'),EQL,N(sv.Is,3),mo(','),V('I','f'),EQL,N(sv.If,3),EQL,N(sv.de,2),U('cm'),mt('   (Steinbrenner-Bowles × Fox, pág. 38–40; μ = '+fmt(sv.mu,2)+')'));
+  } else {
+    h+=EQ(V('δ','e,grava',1),EQL,mt('Steinbrenner con H = H₁ = '+fmt(sv.H1,2)+' m: '),V('I','s'),EQL,N(sv.Is,3),mo(','),V('I','f'),EQL,N(sv.If,3),mo('→'),N(sv.deG,3),U('cm'));
+    h+=EQ(V('δ','e,fino',1),EQL,fr(V('c','2')+DOT+mi('q')+DOT+mi('B'),V('E','s,fino',1)),DOT,P(V('c','1')+P(fr(V('H','1')+mo('+')+V('H','c'),mi('B')))+mo('−')+V('c','1')+P(fr(V('H','1'),mi('B')))),EQL,fr(N(sv.c2,3)+DOT+N(sv.q,1)+DOT+N(sv.B,2),N(sv.EsL*1000,0)),DOT,P(N(sv.c1a,3)+mo('−')+N(sv.c1b,3)),EQL,N(sv.deL,3),U('cm'));
+    h+=EQ(V('δ','e'),EQL,N(sv.deG,3),mo('+'),N(sv.deL,3),EQL,N(sv.de,2),U('cm'),mt('   (capas: grava + suelo fino, pág. 38–42)'));
+  }
   if(sv.granular) h+=EQ(V('δ','p'),EQL,mn('0'),mt('   (suelo granular G o S: no consolida)'));
   else {
+  h+=EQ(mo('Δ')+mi('σ'),EQL,N(sv.dsig,1),U('kPa'),mt('   (Boussinesq, faja, bajo el centro a z = '+fmt(sv.z,2)+' m de la base: centro del estrato fino)'));
   h+=EQ(V('σ′','v0'),EQL,N(sv.s0,1),U('kPa'),mo(','),V('σ′','v0')+mo('+')+mo('Δ')+mi('σ'),EQL,N(sv.s1,1),U('kPa'),mo(sv.s1<=S.sc?'≤':'>'),V('σ′','c'),EQL,N(S.sc,0),U('kPa'));
   var cr=(sv.s1<=S.sc)?V('C','s'):V('C','c');
   h+=EQ(V('δ','p'),EQL,fr(cr,mn('1')+mo('+')+V('e','0')),DOT,V('H','c'),DOT,FN('log')+P(fr(V('σ′','f'),V('σ′','v0'))),EQL,N(sv.dp/100,4),U('m'),EQL,N(sv.dp,2),U('cm'),(sv.s1>S.sc&&sv.s0<S.sc?mt('  (recompresión hasta σ′c y luego compresión virgen)'):''));
   if(sv.cv){
     h+=EQ(V('H','d'),EQL,fr(V('H','c'),mn(sv.Hd===sv.Hc?'1':'2')),EQL,N(sv.Hd,2),U('m'),mt(sv.Hd===sv.Hc?'   (drenaje simple)':'   (doble drenaje)'),mo(','),mt('   '),V('C','v'),EQL,N(sv.cv*1e6,2),mo('×'),sp(mn('10'),mn('−6')),U('m²/s'));
-    h+=EQ(V('t','90'),EQL,fr(V('T','90')+DOT+sp(V('H','d'),mn('2')),V('C','v')),EQL,fr(mn('0,848')+DOT+sp(N(sv.Hd,2),mn('2')),N(sv.cv*1e6,2)+mo('×')+sp(mn('10'),mn('−6'))),EQL,N(sv.t90*365,1),U('días'),EQL,N(sv.t90,3),U('años'),mo(','),mt('   '),V('t','50'),EQL,N(sv.t50*365,1),U('días'));
-    h+=EQ(V('T','v'),EQL,fr(V('C','v')+DOT+mi('t'),sp(V('H','d'),mn('2'))),mt('  (t = '+fmt(sv.tServ,0)+' años)'),EQL,N(sv.Tv,3),mo('→'),mi('U'),EQL,N(sv.U,1),mo('%'),mo(','),mt('   '),V('δ','p')+P(mi('t')),EQL,N(sv.U/100,3),DOT,N(sv.dp,2),EQL,N(sv.dpT,2),U('cm'));
+    h+=EQ(V('t','90'),EQL,fr(V('T','v')+DOT+sp(V('H','d'),mn('2')),V('C','v')),EQL,fr(mn('0,848')+DOT+sp(N(sv.Hd,2),mn('2')),N(sv.cv*1e6,2)+mo('×')+sp(mn('10'),mn('−6'))),EQL,N(sv.t90*365,1),U('días'),EQL,N(sv.t90,3),U('años'),mo(','),mt('   '),V('t','50'),EQL,N(sv.t50*365,1),U('días'));
+    h+=EQ(V('T','v'),EQL,fr(V('C','v')+DOT+mi('t'),sp(V('H','d'),mn('2'))),mt('  (t = '+fmt(sv.tServ,0)+' años)'),EQL,N(sv.Tv,3),mo('→'),mi('U'),EQL,N(sv.U,1),mo('%'),mt(' (tabla 3)'),mo(','),mt('   '),V('δ','p')+P(mi('t')),EQL,N(sv.U/100,3),DOT,N(sv.dp,2),EQL,N(sv.dpT,2),U('cm'));
   }
   }
-  h+=EQ(V('δ','t'),EQL,V('δ','e'),mo('+'),V('δ','p'),EQL,N(sv.de,2),mo('+'),N(sv.dp,2),EQL,N(sv.dt,2),U('cm'),mo(sv.dt<=S.lim?'≤':'>'),N(S.lim,0),U('cm'),VERD(sv.dt<=S.lim),(sv.cv?mt('   (δ_p final; a '+fmt(sv.tServ,0)+' años va el '+fmt(sv.U,0)+' %)'):''));
+  if(sv.ca){
+    h+=EQ(V('t','100'),EQL,fr(mn('1,000')+DOT+sp(V('H','d'),mn('2')),V('C','v')),EQL,N(sv.t100,4),U('años'),mt('   (T_v = 1,000, tabla 3 de la pág. 44)'));
+    h+=EQ(V('δ','s'),EQL,V('H','c')+DOT+V('c','α')+DOT+FN('log')+P(fr(V('t','100')+mo('+')+mi('Δt'),V('t','100'))),EQL,N(sv.Hc,1)+DOT+N(sv.ca,4)+DOT+FN('log')+P(fr(N(sv.tServ,0),N(sv.t100,4))),EQL,N(sv.ds,2),U('cm'),mt('   (guía pág. 45; Δt = '+fmt(sv.tServ,0)+' años − t₁₀₀)'));
+  }
+  h+=EQ(V('δ','t'),EQL,V('δ','e'),mo('+'),V('δ','p'),(sv.ca?mo('+')+V('δ','s'):''),EQL,N(sv.de,2),mo('+'),N(sv.dp,2),(sv.ca?mo('+')+N(sv.ds,2):''),EQL,N(sv.dt,2),U('cm'),mo(sv.dt<=S.lim?'≤':'>'),N(S.lim,0),U('cm'),VERD(sv.dt<=S.lim),(sv.cv?mt('   (δ_p final; a '+fmt(sv.tServ,0)+' años va el '+fmt(sv.U,0)+' %)'):''));
   if(k.est.m.s) h+='<div class="reason">'+k.est.m.s+'</div>';
-  h+='<span class="pend">El espesor compresible H_c = '+fmt(S.Hc,1)+' m es un supuesto: no está en el tablero. Es el método simplificado 2:1 con consolidación 1D, sin Steinbrenner ni Schmertmann.</span>';
+  h+='<span class="pend">Mismo cálculo que la pestaña Asentamientos (guía §12): q = ΣV/B de contacto. Supuestos: espesor compresible H_c = '+fmt(S.Hc,1)+' m (no está en el tablero) y c_α = '+fmt(S.ca,4)+' (el tablero no lo da).</span>';
   /* Paso 7 */
   var gl=vs?GLB.sis:GLB.est;
   sec.s=h; h='<h4>Estabilidad global</h4>';
@@ -6196,6 +6232,7 @@ function setTipo(t){ if(S.tipo!==t){ S.k=0.15; S.tFijo=0; S.pa=0; } S.tipo=t; $(
 $('tab-gravedad').addEventListener('click',function(){ if(S.tipo!=='gravedad') setTipo('gravedad'); });
 $('tab-voladizo').addEventListener('click',function(){ if(S.tipo!=='voladizo') setTipo('voladizo'); });
 $('btn-tablero').addEventListener('click',function(){ var v=S.vista,c=S.circ; S=JSON.parse(JSON.stringify(DEF)); S.vista=v; S.circ=c; PROP=null; setTipo('voladizo'); });
+if($('btn-fin')) $('btn-fin').addEventListener('click',function(){ var v=S.vista,c=S.circ; S=JSON.parse(JSON.stringify(FIN)); S.vista=v; S.circ=c; PROP=null; setTipo('voladizo'); });
 if($('btn-tipo')) $('btn-tipo').addEventListener('click',function(){ var v=S.vista,c=S.circ; S=JSON.parse(JSON.stringify(EJ)); S.vista=v; S.circ=c; PROP=null; setTipo('voladizo'); });
 ROOT.querySelectorAll('.vsel button').forEach(function(b){ b.addEventListener('click',function(){ S.vista=b.dataset.v; render(); }); });
 buildInputs(); update();
